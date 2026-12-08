@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#07111f">
   <meta name="description" content="개인 연구용 대시보드와 미국 하원 공개 PTR 신고 피드">
-  <title>퀀트 스튜디오 — 미국 PTR 통합본</title>
+  <title>퀀트 스튜디오 — KRX·미국 공시 통합본</title>
+  <link rel="stylesheet" href="./krx-panel.css">
   <style>
     :root{color-scheme:dark;--bg:#07111f;--panel:#0d1a2a;--panel2:#111f31;--panel3:#14243a;--line:#21354d;--line2:#2b425d;--text:#edf4fb;--muted:#91a3b8;--subtle:#63788f;--mint:#56dfbd;--mint2:#1f9e8c;--blue:#68a9ff;--violet:#a691ff;--amber:#f4c56e;--red:#ff7d8c;--shadow:0 18px 46px rgba(0,0,0,.18);--radius:18px}
     *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(1000px 600px at 76% -8%,rgba(38,80,117,.22),transparent 62%),var(--bg);color:var(--text);font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR",sans-serif}button,input,select{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}
@@ -61,7 +62,24 @@
       <div><div class="eyebrow">KOREA EQUITY · STRATEGY BUILDER</div><h1>전략 실험실</h1><p>전략의 세부 규칙과 종목 필터를 직접 조정하고, 같은 기준으로 비교할 백테스트 설정을 만들어보세요.</p></div>
       <div class="hero-actions"><button class="btn subtle" id="resetBtn" type="button">초기화</button><button class="btn" id="saveBtn" type="button">설정 저장</button></div>
     </header>
-    <div class="notice" role="note"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v5m0 3h.01M10.3 3.9 2.7 17.2A2 2 0 0 0 4.4 20h15.2a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>연구용 대시보드입니다.</strong> KRX 시세·재무 데이터와 백테스트 엔진은 연결되지 않았습니다. 미국 하원 PTR은 공식 원문을 자동 파싱한 제한된 최근 신고 목록이며 실시간·전체 의원 자료가 아닙니다. 개별 원문 확인 없이 투자 판단에 사용하지 마세요.</span></div>
+    <div class="notice" role="note"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v5m0 3h.01M10.3 3.9 2.7 17.2A2 2 0 0 0 4.4 20h15.2a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>연구용 대시보드입니다.</strong> 아래 KRX 패널은 PAT 입력 시 비공개 저장소의 일별 스냅샷만 표시합니다. 이 데이터는 전략 신호나 성과 계산에 연결되지 않으며 백테스트·투자 추천은 실행되지 않습니다. 미국 하원 PTR은 공식 원문을 자동 파싱한 제한된 최근 신고 목록이며 실시간·전체 의원 자료가 아닙니다. 개별 원문 확인 없이 투자 판단에 사용하지 마세요.</span></div>
+    <section class="card krx-panel" data-krx-panel aria-labelledby="krx-private-heading">
+      <div class="card-head"><div class="head-left"><span class="step">KRX</span><div><h2 id="krx-private-heading">KRX 일별 데이터</h2><p class="card-sub">사용자 관리 비공개 저장소 · 시장별 실제 기준일</p></div></div><span class="micro-badge">읽기 전용 표시</span></div>
+      <p class="krx-intro">GitHub fine-grained PAT로 비공개 저장소 <code>moodblanc/krx-strategy-private-data</code>의 <code>data/latest.json</code>을 브라우저에서 직접 읽습니다. KOSPI·KOSDAQ 날짜는 서로 다를 수 있어 각각 따로 표시합니다. 출처: 한국거래소 통계정보. 유효하지 않은 시세 행은 제외됩니다.</p>
+      <div class="krx-security-warning" role="alert"><strong>보안 주의:</strong> 이 정적 페이지의 공개 코드가 악성 코드로 변경되면, 이 페이지에 입력한 PAT가 탈취될 수 있습니다. 토큰은 저장하지 않도록 설계했지만 공개 코드 자체를 신뢰 경계로 삼아야 합니다. 소스 변경을 확인한 뒤에만 입력하고, 해당 비공개 저장소 1곳의 <em>Contents: Read-only</em>만 허용하는 만료일 있는 fine-grained PAT를 사용하세요. 더 이상 필요 없으면 폐기하세요.</div>
+      <form class="krx-form" data-krx-form autocomplete="off">
+        <label for="krx-private-token">GitHub fine-grained PAT (해당 저장소 Contents 읽기 전용)</label>
+        <input id="krx-private-token" class="control" data-krx-token type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+        <input data-krx-path type="hidden" value="data/latest.json">
+        <div class="krx-actions"><button class="btn primary small" type="button" data-krx-load>최신 데이터 불러오기</button><button class="btn subtle small" type="button" data-krx-clear>연결 해제 · 지우기</button></div>
+      </form>
+      <p class="krx-status" data-krx-status role="status" aria-live="polite"></p>
+      <div class="krx-markets">
+        <section class="krx-market" data-krx-market-panel="KOSPI" aria-labelledby="krx-kospi-heading"><div class="krx-market-head"><h3 id="krx-kospi-heading">KOSPI</h3><span>실제 기준일 <strong data-krx-date="KOSPI">—</strong></span><span>종목 수 <strong data-krx-count="KOSPI">0</strong></span></div><p class="krx-limit" data-krx-limit="KOSPI" aria-live="polite"></p><div class="krx-table-wrap"><table><caption>KOSPI 일별 종목 데이터 · 행의 일자는 이 시장의 기준일</caption><thead><tr><th scope="col">일자</th><th scope="col">종목코드</th><th scope="col">종목명</th><th scope="col">시가</th><th scope="col">고가</th><th scope="col">저가</th><th scope="col">종가</th><th scope="col">거래량</th><th scope="col">거래대금(원)</th><th scope="col">시가총액(원)</th></tr></thead><tbody data-krx-rows="KOSPI"></tbody></table></div></section>
+        <section class="krx-market" data-krx-market-panel="KOSDAQ" aria-labelledby="krx-kosdaq-heading"><div class="krx-market-head"><h3 id="krx-kosdaq-heading">KOSDAQ</h3><span>실제 기준일 <strong data-krx-date="KOSDAQ">—</strong></span><span>종목 수 <strong data-krx-count="KOSDAQ">0</strong></span></div><p class="krx-limit" data-krx-limit="KOSDAQ" aria-live="polite"></p><div class="krx-table-wrap"><table><caption>KOSDAQ 일별 종목 데이터 · 행의 일자는 이 시장의 기준일</caption><thead><tr><th scope="col">일자</th><th scope="col">종목코드</th><th scope="col">종목명</th><th scope="col">시가</th><th scope="col">고가</th><th scope="col">저가</th><th scope="col">종가</th><th scope="col">거래량</th><th scope="col">거래대금(원)</th><th scope="col">시가총액(원)</th></tr></thead><tbody data-krx-rows="KOSDAQ"></tbody></table></div></section>
+      </div>
+      <small class="krx-footnote">토큰은 GitHub 요청 중 메모리에서만 사용하며 저장소·쿠키·URL·콘솔에 기록하지 않습니다. 이 화면은 HTTPS에서 GitHub API로 직접 요청하며 KRX API 키나 중계 서버를 사용하지 않습니다. 공개 데이터 피드는 제공하지 않습니다.</small>
+    </section>
     <section class="overview" aria-label="현재 백테스트 설정 요약">
       <div class="stat"><div class="stat-top"><span class="stat-label">대상 시장</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 20V8l8-4 8 4v12M8 20v-5h8v5M8 10h.01M12 10h.01M16 10h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="stat-value" id="statUniverse">KRX 전체</div><div class="stat-foot">KOSPI + KOSDAQ</div></div>
       <div class="stat"><div class="stat-top"><span class="stat-label">시가총액 하한</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.7"/><path d="M14.7 9.2c-.4-.8-1.3-1.3-2.6-1.3-1.4 0-2.3.6-2.3 1.6 0 2.7 5 .8 5 3.5 0 1.1-1 1.8-2.7 1.8-1.2 0-2.2-.4-2.8-1.2M12 6.4v11.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></span></div><div class="stat-value"><span id="statCap">2,000</span><small style="font-size:11px;color:#9aadc1;font-weight:500"> 억원</small></div><div class="stat-foot">설정한 최소 시가총액</div></div>
@@ -94,8 +112,8 @@
         <div class="filter-footer"><small>연결 후 필터는 신호 계산 전에 적용됩니다.<br>20일 평균 거래대금은 EMA 전략의 당일 거래대금 조건과 별도입니다.</small><button class="btn small" type="button" id="validateBtn">설정 확인</button></div>
       </article>
       <article class="card" id="resultPanel">
-        <div class="card-head result-head"><div class="head-left"><span class="step">03</span><div><h2>백테스트 결과</h2><p class="card-sub">실제 성과를 부풀리지 않고 연동 상태를 표시합니다.</p></div></div><div class="result-actions"><span class="micro-badge" id="runStatus">미실행</span><button class="btn primary small run-btn" id="runBtn" type="button"><svg viewBox="0 0 24 24" fill="none"><path d="m8 5 11 7-11 7V5Z" fill="currentColor"/></svg>백테스트 실행</button></div></div>
-        <div class="result-empty"><div class="result-state"><span class="state-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><span id="resultTitle">성과 계산 대기 중</span></div><p class="result-text" id="resultText">설정값은 조정할 수 있지만, 현재 화면에는 KRX 가격 데이터와 백테스트 엔진이 연결되어 있지 않습니다. 실행 버튼은 조건을 검증하고 요약만 생성합니다.</p><div class="result-tags" id="resultTags"><span class="result-tag">성과 데이터 미연동</span><span class="result-tag">실거래 주문 없음</span></div></div>
+        <div class="card-head result-head"><div class="head-left"><span class="step">03</span><div><h2>백테스트 결과</h2><p class="card-sub">실제 성과를 부풀리지 않고 연동 상태를 표시합니다.</p></div></div><div class="result-actions"><span class="micro-badge" id="runStatus">미실행</span><button class="btn primary small run-btn" id="runBtn" type="button"><svg viewBox="0 0 24 24" fill="none"><path d="m8 5 11 7-11 7V5Z" fill="currentColor"/></svg>조건 요약 확인</button></div></div>
+        <div class="result-empty"><div class="result-state"><span class="state-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><span id="resultTitle">성과 계산 대기 중</span></div><p class="result-text" id="resultText">설정값은 조정할 수 있지만, KRX 패널은 별도의 일별 스냅샷 표시 전용이며 전략 계산에는 연결되지 않았습니다. 백테스트·투자 추천·성과지표 계산은 실행되지 않습니다. 이 버튼은 조건을 검증하고 요약만 생성합니다.</p><div class="result-tags" id="resultTags"><span class="result-tag">백테스트 미실행</span><span class="result-tag">추천 미제공</span><span class="result-tag">실거래 주문 없음</span></div></div>
         <div class="metrics" aria-label="계산될 성과지표"><div class="metric"><div class="metric-label">연환산 수익률</div><div class="metric-value pending">엔진 연결 후</div></div><div class="metric"><div class="metric-label">최대 낙폭</div><div class="metric-value pending">엔진 연결 후</div></div><div class="metric"><div class="metric-label">승률</div><div class="metric-value pending">엔진 연결 후</div></div><div class="metric"><div class="metric-label">수익 종목 수</div><div class="metric-value pending">엔진 연결 후</div></div></div>
         <div class="result-foot"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/><path d="M12 11v5m0-8h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>실제 계산 시에는 거래비용·상장폐지·결측 OHLC·생존편향과 벤치마크 기준을 함께 명시해야 합니다.</span></div>
       </article>
@@ -206,7 +224,7 @@
     return {start,end,universe:document.getElementById('universe').value,cap:numVal('marketCap'),turnover:numVal('turnover'),holdings:numVal('maxHoldings'),capital:numVal('capital'),cost:numVal('costBps'),benchmark:document.getElementById('benchmark').checked};
   }
   function summarize(){const s=configSummary();if(s.error){showToast(s.error);return null}return s}
-  function refreshResult(){const s=summarize();if(!s)return;const fmt=d=>d.replaceAll('-','.');document.getElementById('resultTitle').textContent='설정 요약 준비됨 · 성과는 미계산';document.getElementById('resultText').textContent=`${names[state.strategy]} 전략으로 ${fmt(s.start)}부터 ${fmt(s.end)}까지 ${s.universe}를 대상으로 설정했습니다. 현재는 실제 시세·엔진이 없어 성과지표를 계산하지 않습니다.`;document.getElementById('resultTags').innerHTML=`<span class="result-tag">${fmt(s.start)} — ${fmt(s.end)}</span><span class="result-tag">시총 ≥ ${s.cap.toLocaleString('ko-KR')}억원</span><span class="result-tag">거래대금 ≥ ${s.turnover.toLocaleString('ko-KR')}억원</span><span class="result-tag">최대 ${s.holdings}종목</span><span class="result-tag">${s.benchmark?'KOSPI 비교 포함':'비교지수 제외'}</span>`;document.getElementById('runStatus').textContent='설정 확인됨';document.getElementById('runStatus').classList.add('green');showToast('설정 요약을 만들었습니다. 실제 백테스트는 데이터·엔진 연결 후 가능합니다.')}
+  function refreshResult(){const s=summarize();if(!s)return;const fmt=d=>d.replaceAll('-','.');document.getElementById('resultTitle').textContent='설정 요약 준비됨 · 성과는 미계산';document.getElementById('resultText').textContent=`${names[state.strategy]} 전략으로 ${fmt(s.start)}부터 ${fmt(s.end)}까지 ${s.universe}를 대상으로 설정했습니다. KRX 패널은 일별 스냅샷 표시 전용이며 이 전략에 사용하지 않습니다. 백테스트·투자 추천·성과지표 계산은 실행되지 않고 설정 요약만 표시합니다.`;document.getElementById('resultTags').innerHTML=`<span class="result-tag">${fmt(s.start)} — ${fmt(s.end)}</span><span class="result-tag">시총 ≥ ${s.cap.toLocaleString('ko-KR')}억원</span><span class="result-tag">거래대금 ≥ ${s.turnover.toLocaleString('ko-KR')}억원</span><span class="result-tag">최대 ${s.holdings}종목</span><span class="result-tag">${s.benchmark?'KOSPI 비교 포함':'비교지수 제외'}</span>`;document.getElementById('runStatus').textContent='설정 확인됨';document.getElementById('runStatus').classList.add('green');showToast('조건 요약만 생성했습니다. 백테스트·투자 추천은 실행되지 않습니다.')}
   document.getElementById('runBtn').addEventListener('click',refreshResult);
   document.getElementById('validateBtn').addEventListener('click',()=>{if(summarize())showToast('입력한 조건을 확인했습니다. 성과 수치는 아직 계산되지 않습니다.')});
   const storageKey='quant-studio-prototype-v1';
@@ -253,7 +271,12 @@
     text(el('ptrUpdatedAt'),'피드 읽기 실패');text(el('ptrLatestFiling'),'—');list.replaceChildren(make('p','ptr-empty',`공개 공시 피드를 불러오지 못했습니다 (${error.message}). 잠시 후 다시 시도하세요.`));
   }
 })();
-</script>
+  </script>
+
+  <script type="module">
+    import { mountKrxPrivateDataPanel } from './krx-private-data.js';
+    mountKrxPrivateDataPanel(document.querySelector('[data-krx-panel]'));
+  </script>
 
 </body>
 </html>
