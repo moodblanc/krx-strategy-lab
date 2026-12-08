@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <meta name="description" content="개인용 한국 주식 전략 설계 및 백테스트 화면 프로토타입">
+  <title>퀀트 스튜디오 — 한국 주식 전략 실험실</title>
+  <style>
+    :root{color-scheme:dark;--bg:#07111f;--panel:#0d1a2a;--panel2:#111f31;--panel3:#14243a;--line:#21354d;--line2:#2b425d;--text:#edf4fb;--muted:#91a3b8;--subtle:#63788f;--mint:#56dfbd;--mint2:#1f9e8c;--blue:#68a9ff;--violet:#a691ff;--amber:#f4c56e;--red:#ff7d8c;--shadow:0 18px 46px rgba(0,0,0,.18);--radius:18px}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(1000px 600px at 76% -8%,rgba(38,80,117,.22),transparent 62%),var(--bg);color:var(--text);font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR",sans-serif}button,input,select{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}
+    .app{min-height:100vh;display:grid;grid-template-columns:230px minmax(0,1fr)}
+    .sidebar{position:sticky;top:0;height:100vh;padding:24px 16px 18px;border-right:1px solid rgba(77,103,131,.2);background:rgba(6,15,27,.83);display:flex;flex-direction:column;z-index:3;backdrop-filter:blur(18px)}
+    .brand{display:flex;align-items:center;gap:11px;padding:2px 9px 29px}.brand-mark{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(145deg,#5fe4c2,#3198b9);box-shadow:0 8px 22px rgba(66,208,185,.2);color:#06151d}.brand-mark svg{width:22px;height:22px}.brand-name{font-size:13px;font-weight:800;letter-spacing:.12em}.brand-caption{font-size:10px;color:#7f94aa;letter-spacing:.12em;margin-top:1px}
+    .workspace-label{font-size:10px;font-weight:700;letter-spacing:.13em;color:#60748b;padding:0 11px 10px;text-transform:uppercase}.nav{display:grid;gap:5px}.nav-btn{border:0;background:transparent;color:#91a4b9;text-align:left;padding:11px 12px;border-radius:11px;display:flex;align-items:center;gap:11px;transition:.18s}.nav-btn svg{width:17px;height:17px;opacity:.83}.nav-btn:hover{background:#101e30;color:#e8f2fa}.nav-btn.active{color:#b7f6e8;background:linear-gradient(90deg,rgba(69,206,177,.16),rgba(69,206,177,.04));box-shadow:inset 2px 0 #56dfbd}.nav-tag{margin-left:auto;font-size:9px;color:#729087;border:1px solid #28483f;border-radius:30px;padding:2px 6px}.sidebar-bottom{margin-top:auto}.private-note{border:1px solid #20344a;background:#0c1929;border-radius:13px;padding:12px;color:#9eb0c3;font-size:11px;line-height:1.55}.private-note b{display:block;color:#d9e5f0;font-size:11px;margin-bottom:4px}.sidebar-foot{padding:13px 8px 0;color:#5f748b;font-size:10px;display:flex;align-items:center;gap:7px}.dot{width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 8px rgba(86,223,189,.65)}
+    main{min-width:0;padding:25px clamp(18px,3.3vw,48px) 44px;max-width:1660px;width:100%;margin:0 auto}.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;color:#8398af;font-size:12px}.crumb{display:flex;align-items:center;gap:9px}.crumb strong{color:#dbe6f1;font-weight:600}.crumb-sep{color:#536980}.top-actions{display:flex;align-items:center;gap:10px}.mode-badge{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border-radius:8px;border:1px solid #263b52;background:#0d1a2a;color:#aac0d2;font-size:11px}.mode-badge .dot{background:var(--amber);box-shadow:none}
+    .hero{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:20px}.eyebrow{color:var(--mint);font-size:10px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;margin-bottom:8px}.hero h1{font-size:clamp(25px,3vw,34px);line-height:1.12;letter-spacing:-.04em;margin:0 0 9px}.hero p{max-width:710px;color:#8fa2b8;font-size:13px;margin:0}.hero-actions{display:flex;gap:9px;flex-shrink:0}.btn{border:1px solid var(--line2);background:#132238;color:#d9e6f2;border-radius:10px;padding:9px 13px;font-size:11px;font-weight:700;transition:.16s}.btn:hover{border-color:#55708c;background:#192b42}.btn.primary{background:linear-gradient(135deg,#56dfbd,#39b7a7);color:#06201d;border:0;box-shadow:0 7px 18px rgba(68,204,174,.12)}.btn.primary:hover{filter:brightness(1.06);transform:translateY(-1px)}.btn.subtle{background:transparent;border-color:#293a50;color:#9badc1}.btn.small{padding:7px 10px;font-size:10px}
+    .notice{display:flex;align-items:flex-start;gap:10px;border:1px solid rgba(230,178,82,.26);background:linear-gradient(100deg,rgba(181,128,43,.12),rgba(42,45,54,.08));border-radius:12px;padding:11px 14px;color:#bcae91;font-size:11px;margin-bottom:20px}.notice svg{width:15px;height:15px;flex:none;color:var(--amber);margin-top:1px}.notice strong{color:#e8d29e}
+    .overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:17px}.stat{background:linear-gradient(140deg,#101f31,#0c1827);border:1px solid var(--line);border-radius:14px;padding:14px 15px;min-width:0;box-shadow:0 8px 30px rgba(0,0,0,.08)}.stat-top{display:flex;align-items:center;justify-content:space-between;gap:6px}.stat-label{color:#849ab0;font-size:10px}.stat-icon{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:#172b3e;color:#6ed9be}.stat-icon svg{width:14px;height:14px}.stat-value{font-size:18px;font-weight:750;letter-spacing:-.03em;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stat-foot{font-size:10px;color:#647b91;margin-top:3px}
+    .quadrants{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(350px,.82fr);gap:14px;align-items:stretch}.card{background:linear-gradient(160deg,rgba(16,31,48,.98),rgba(11,24,39,.98));border:1px solid var(--line);border-radius:var(--radius);padding:19px;box-shadow:var(--shadow);min-width:0}.card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:17px}.head-left{display:flex;align-items:flex-start;gap:11px}.step{width:25px;height:25px;flex:none;display:grid;place-items:center;border:1px solid #275046;border-radius:8px;background:rgba(70,201,171,.1);color:var(--mint);font-weight:800;font-size:11px}.card h2{font-size:15px;letter-spacing:-.02em;margin:1px 0 3px}.card-sub{font-size:10px;color:#8296ad;margin:0}.micro-badge{font-size:9px;white-space:nowrap;border-radius:20px;padding:5px 8px;color:#91a5ba;border:1px solid #2b4056;background:#0c1827}.micro-badge.green{color:#8ce7cd;border-color:#294b44;background:rgba(42,124,104,.12)}
+    .category-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#091624;padding:5px;border:1px solid #1c3045;border-radius:12px;margin-bottom:13px}.cat-tab{border:0;background:transparent;color:#8296ad;border-radius:8px;padding:8px 6px;font-size:10px;font-weight:700;transition:.16s}.cat-tab:hover{color:#dce8f2;background:#142238}.cat-tab.active{background:#1a3144;color:#a9f0dc;box-shadow:inset 0 0 0 1px #27564e}
+    .strategy-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:15px}.strategy-option{position:relative;text-align:left;border:1px solid #243951;background:#0b1928;color:#c6d4e2;border-radius:10px;padding:10px 11px;min-height:57px;transition:.16s}.strategy-option:hover{border-color:#45627d;background:#102238}.strategy-option.selected{border-color:#3e9e8b;background:linear-gradient(140deg,rgba(50,144,124,.18),rgba(13,29,44,.8));box-shadow:inset 0 0 0 1px rgba(83,209,180,.12)}.strategy-option.selected:after{content:"✓";position:absolute;right:9px;top:8px;color:var(--mint);font-size:11px;font-weight:800}.option-title{font-size:11px;font-weight:750;display:block;padding-right:14px}.option-desc{display:block;font-size:9px;color:#73889d;margin-top:3px;line-height:1.35}
+    .config-box{border-top:1px solid #203247;padding-top:14px}.config-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:11px}.config-title strong{font-size:11px}.config-title span{color:#72889e;font-size:9px}.param-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.field{min-width:0}.field label{display:flex;align-items:center;justify-content:space-between;gap:4px;color:#91a4b8;font-size:9px;margin-bottom:5px}.field label em{font-style:normal;color:#60778e;font-size:8px}.control{width:100%;height:34px;border:1px solid #2a3d53;border-radius:8px;background:#081624;color:#e0eaf3;padding:0 9px;outline:none;font-size:11px}.control:focus{border-color:#4bb89f;box-shadow:0 0 0 2px rgba(75,184,159,.12)}.control[type=number]{appearance:textfield}.control::-webkit-inner-spin-button,.control::-webkit-outer-spin-button{appearance:none;margin:0}.form-hint{font-size:9px;color:#6e8399;line-height:1.45;margin-top:9px}.custom-rules{display:grid;gap:7px}.rule-row{display:grid;grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr) 30px;align-items:center;gap:6px}.rule-row .control{height:31px;font-size:10px;padding:0 7px}.rule-op{text-align:center;color:#6e8498;font-size:9px}.rule-remove{border:0;background:transparent;color:#9b7280;font-size:15px;border-radius:6px}.rule-remove:hover{background:#2a202a;color:#ff9aaa}.rule-add{border:1px dashed #3b5268;background:transparent;color:#92a6bb;border-radius:8px;padding:7px 9px;font-size:10px;text-align:left}.rule-add:hover{border-color:#56bd9f;color:#b5f0dc}
+    .filters-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}.filter-field .control{height:36px}.unit-wrap{position:relative}.unit-wrap .control{padding-right:39px}.unit{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:9px;color:#768ba0;pointer-events:none}.date-range{grid-column:1/-1;display:grid;grid-template-columns:1fr 16px 1fr;align-items:end;gap:7px}.range-dash{color:#70869c;text-align:center;padding-bottom:11px}.filter-divider{grid-column:1/-1;height:1px;background:#203247;margin:0}.toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px}.toggle-copy strong{font-size:10px;display:block;color:#c6d5e3}.toggle-copy span{font-size:9px;color:#71869c;display:block;margin-top:2px}.toggle{position:relative;width:34px;height:19px;flex:none}.toggle input{opacity:0;width:0;height:0}.slider{position:absolute;inset:0;border-radius:20px;background:#34485e;transition:.18s;cursor:pointer}.slider:before{content:"";position:absolute;width:13px;height:13px;border-radius:50%;left:3px;top:3px;background:#d3dee8;transition:.18s}.toggle input:checked+.slider{background:#218c78}.toggle input:checked+.slider:before{transform:translateX(15px);background:#dcfff4}.filter-footer{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:15px;padding-top:13px;border-top:1px solid #203247}.filter-footer small{color:#74899e;font-size:9px;line-height:1.45}
+    .result-head{align-items:center}.result-actions{display:flex;align-items:center;gap:7px}.run-btn{display:flex;align-items:center;gap:7px}.run-btn svg{width:13px;height:13px}.result-empty{border:1px dashed #2a4057;border-radius:13px;background:radial-gradient(400px 120px at 50% 0%,rgba(59,114,145,.08),transparent),#0b1827;padding:17px}.result-state{display:flex;align-items:center;gap:9px;color:#d4e1ec;font-size:11px;font-weight:700}.state-icon{width:27px;height:27px;border-radius:9px;background:rgba(88,170,255,.12);color:#7db8ff;display:grid;place-items:center}.state-icon svg{width:14px;height:14px}.result-text{font-size:10px;color:#8297ad;line-height:1.55;margin:11px 0 13px}.result-tags{display:flex;flex-wrap:wrap;gap:6px}.result-tag{border:1px solid #2b4158;background:#0d1c2c;border-radius:20px;padding:5px 8px;color:#99aec2;font-size:9px}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:12px}.metric{border:1px solid #22364c;background:#0c1928;border-radius:10px;padding:10px 9px;min-width:0}.metric-label{font-size:9px;color:#8195aa;white-space:nowrap}.metric-value{font-size:12px;color:#c4d0dc;font-weight:700;margin-top:7px}.metric-value.pending{color:#687d93;font-size:10px;font-weight:500}.result-foot{display:flex;align-items:flex-start;gap:7px;margin-top:11px;color:#788da2;font-size:9px;line-height:1.45}.result-foot svg{width:13px;height:13px;flex:none;color:#91a7bb}
+    .filing-card{position:relative;overflow:hidden}.filing-card:before{content:"";position:absolute;right:-68px;top:-95px;width:240px;height:240px;border-radius:50%;background:radial-gradient(circle,rgba(96,113,207,.13),transparent 67%);pointer-events:none}.filing-head{position:relative}.filing-pill{font-size:9px;padding:4px 7px;border-radius:7px;color:#c2b7ff;background:rgba(123,100,214,.12);border:1px solid rgba(143,125,219,.24)}.filing-intro{color:#8499af;font-size:10px;line-height:1.55;margin:-6px 0 13px;position:relative}.filing-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;position:relative}.filing-source{border:1px solid #263951;background:rgba(10,24,39,.82);border-radius:11px;padding:12px}.source-top{display:flex;justify-content:space-between;gap:5px;align-items:center}.source-name{font-size:10px;font-weight:750;color:#d0dcea}.source-tag{font-size:8px;color:#af9dff;background:rgba(139,112,235,.13);border-radius:5px;padding:3px 5px}.source-desc{font-size:9px;color:#778ca2;line-height:1.45;margin:7px 0 10px}.source-status{display:flex;align-items:center;gap:5px;font-size:9px;color:#d2b97b}.source-status .dot{background:#d6ae58;box-shadow:none;width:5px;height:5px}.filing-footer{border-top:1px solid #203247;margin-top:13px;padding-top:11px;color:#71869b;font-size:9px;line-height:1.45;position:relative}
+    .bottom-note{display:flex;justify-content:space-between;gap:12px;color:#5f7489;font-size:9px;margin-top:17px;padding:0 2px}.toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,18px);opacity:0;pointer-events:none;z-index:10;background:#e1fff5;color:#07211a;border-radius:12px;padding:11px 15px;box-shadow:0 12px 40px rgba(0,0,0,.35);font-size:11px;font-weight:700;transition:.24s;max-width:min(90vw,520px)}.toast.show{opacity:1;transform:translate(-50%,0)}
+    @media(max-width:1120px){.app{grid-template-columns:205px minmax(0,1fr)}.quadrants{grid-template-columns:minmax(0,1fr) minmax(320px,.9fr)}.param-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:850px){.app{grid-template-columns:1fr}.sidebar{height:auto;position:relative;padding:12px 16px;border-right:0;border-bottom:1px solid #1c2d41;display:flex;flex-direction:row;align-items:center;gap:16px}.brand{padding:0;min-width:max-content}.workspace-label,.sidebar-bottom{display:none}.nav{display:flex;overflow-x:auto;gap:4px}.nav-btn{white-space:nowrap;padding:9px 10px;font-size:10px}.nav-btn svg{width:15px;height:15px}.nav-tag{display:none}main{padding-top:18px}.quadrants{grid-template-columns:1fr}.card{padding:17px}}
+    @media(max-width:580px){.sidebar{align-items:flex-start;flex-direction:column;gap:10px;padding:12px 14px 9px}.brand{padding:0}.nav{width:100%}.nav-btn{padding:8px 9px}.topbar{margin-bottom:20px}.top-actions .mode-badge{font-size:9px}.hero{display:block}.hero-actions{margin-top:14px}.overview{gap:8px}.stat{padding:11px}.stat-value{font-size:16px}.quadrants{gap:10px}.card{padding:14px;border-radius:15px}.card-head{margin-bottom:14px}.category-tabs{gap:3px;padding:4px}.cat-tab{font-size:9px;padding:8px 3px}.strategy-grid{gap:6px}.strategy-option{padding:9px;min-height:56px}.param-grid{gap:8px}.filters-grid{gap:10px 8px}.control{font-size:10px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.bottom-note{display:block;line-height:1.6}.bottom-note span{display:block;margin-bottom:4px}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="주요 메뉴">
+    <a class="brand" href="#top" aria-label="퀀트 스튜디오 홈">
+      <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 17.5 8.4 13l3.2 2.5L19.8 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 7h4.3v4.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span><span class="brand-name">QUANT STUDIO</span><span class="brand-caption">PERSONAL RESEARCH</span></span>
+    </a>
+    <div class="workspace-label">WORKSPACE</div>
+    <nav class="nav">
+      <button class="nav-btn active" data-scroll="#strategyPanel"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>전략 실험실</button>
+      <button class="nav-btn" data-scroll="#resultPanel"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19h16M6 16V9m4 7V5m4 11v-4m4 4V7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>백테스트 결과</button>
+      <button class="nav-btn" data-scroll="#filingPanel"><svg viewBox="0 0 24 24" fill="none"><path d="M7 3.8h7l4 4V20H7a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.7"/><path d="M14 4v4h4M8 12h8m-8 3h8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>미국 공시 모니터<span class="nav-tag">준비 중</span></button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="private-note"><b>개인 연구용 워크스페이스</b>분석 결과를 참고해도 주문은 직접 판단·실행합니다. 이 화면은 매매 주문을 내지 않습니다.</div>
+      <div class="sidebar-foot"><span class="dot"></span>브라우저 안에서만 설정 저장</div>
+    </div>
+  </aside>
+  <main id="top">
+    <div class="topbar"><div class="crumb"><span>내 워크스페이스</span><span class="crumb-sep">/</span><strong>전략 실험실</strong></div><div class="top-actions"><span class="mode-badge"><span class="dot"></span>프로토타입 모드</span></div></div>
+    <header class="hero">
+      <div><div class="eyebrow">KOREA EQUITY · STRATEGY BUILDER</div><h1>전략 실험실</h1><p>전략의 세부 규칙과 종목 필터를 직접 조정하고, 같은 기준으로 비교할 백테스트 설정을 만들어보세요.</p></div>
+      <div class="hero-actions"><button class="btn subtle" id="resetBtn" type="button">초기화</button><button class="btn" id="saveBtn" type="button">설정 저장</button></div>
+    </header>
+    <div class="notice" role="note"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v5m0 3h.01M10.3 3.9 2.7 17.2A2 2 0 0 0 4.4 20h15.2a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>화면 프로토타입입니다.</strong> 실제 KRX 시세·재무 데이터, 백테스트 엔진, 미국 의원 PTR·기관 13F 공시와 아직 연결되지 않았습니다. 따라서 실제 수익률·종목 추천·공시 내역을 표시하지 않습니다.</span></div>
+    <section class="overview" aria-label="현재 백테스트 설정 요약">
+      <div class="stat"><div class="stat-top"><span class="stat-label">대상 시장</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 20V8l8-4 8 4v12M8 20v-5h8v5M8 10h.01M12 10h.01M16 10h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="stat-value" id="statUniverse">KRX 전체</div><div class="stat-foot">KOSPI + KOSDAQ</div></div>
+      <div class="stat"><div class="stat-top"><span class="stat-label">시가총액 하한</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.7"/><path d="M14.7 9.2c-.4-.8-1.3-1.3-2.6-1.3-1.4 0-2.3.6-2.3 1.6 0 2.7 5 .8 5 3.5 0 1.1-1 1.8-2.7 1.8-1.2 0-2.2-.4-2.8-1.2M12 6.4v11.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></span></div><div class="stat-value"><span id="statCap">2,000</span><small style="font-size:11px;color:#9aadc1;font-weight:500"> 억원</small></div><div class="stat-foot">설정한 최소 시가총액</div></div>
+      <div class="stat"><div class="stat-top"><span class="stat-label">일평균 거래대금</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 17.5 8.3 13l3.1 2.5L20 6.5M15.5 6.5H20v4.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="stat-value"><span id="statTurnover">10</span><small style="font-size:11px;color:#9aadc1;font-weight:500"> 억원</small></div><div class="stat-foot">20거래일 평균 기준</div></div>
+      <div class="stat"><div class="stat-top"><span class="stat-label">최대 동시 보유</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.6"/><circle cx="16.5" cy="9" r="2.5" stroke="currentColor" stroke-width="1.6"/><path d="M3 19a5 5 0 0 1 10 0m1.5-4a4 4 0 0 1 6.5 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span></div><div class="stat-value"><span id="statHoldings">5</span><small style="font-size:11px;color:#9aadc1;font-weight:500"> 종목</small></div><div class="stat-foot">포지션 상한</div></div>
+    </section>
+    <section class="quadrants" aria-label="전략 설정과 결과 대시보드">
+      <article class="card" id="strategyPanel">
+        <div class="card-head"><div class="head-left"><span class="step">01</span><div><h2>전략 설계</h2><p class="card-sub">전략 종류와 신호 조건을 선택하세요.</p></div></div><span class="micro-badge green" id="strategyBadge">추세추종</span></div>
+        <div class="category-tabs" role="tablist" aria-label="전략 유형">
+          <button class="cat-tab active" data-category="trend" role="tab" aria-selected="true">추세추종</button><button class="cat-tab" data-category="mean" role="tab" aria-selected="false">평균회귀</button><button class="cat-tab" data-category="momentum" role="tab" aria-selected="false">모멘텀</button><button class="cat-tab" data-category="custom" role="tab" aria-selected="false">커스텀</button>
+        </div>
+        <div class="strategy-grid" id="strategyChoices" aria-label="세부 전략 선택"></div>
+        <div class="config-box"><div class="config-title"><strong id="configHeading">EMA 골든크로스 설정</strong><span>값을 바꾸면 조건 미리보기에 반영됩니다</span></div><div id="parameterForm"></div><p class="form-hint" id="strategyHint"></p></div>
+      </article>
+      <article class="card" id="filtersPanel">
+        <div class="card-head"><div class="head-left"><span class="step">02</span><div><h2>스크리닝 · 백테스트 조건</h2><p class="card-sub">대상 시장, 유동성, 기간과 포트폴리오 기준</p></div></div><span class="micro-badge">KRX Universe</span></div>
+        <div class="filters-grid">
+          <div class="field filter-field"><label for="universe">대상 시장</label><select class="control" id="universe"><option value="KRX 전체">KRX 전체</option><option value="KOSPI">KOSPI</option><option value="KOSDAQ">KOSDAQ</option></select></div>
+          <div class="field filter-field"><label for="marketCap">시가총액 하한</label><div class="unit-wrap"><input class="control" id="marketCap" type="number" min="0" step="100" value="2000"><span class="unit">억원</span></div></div>
+          <div class="field filter-field"><label for="turnover">일평균 거래대금 하한 <em>20일</em></label><div class="unit-wrap"><input class="control" id="turnover" type="number" min="0" step="1" value="10"><span class="unit">억원</span></div></div>
+          <div class="field filter-field"><label for="maxHoldings">최대 동시 보유</label><div class="unit-wrap"><input class="control" id="maxHoldings" type="number" min="1" max="20" step="1" value="5"><span class="unit">종목</span></div></div>
+          <div class="date-range"><div class="field filter-field"><label for="dateStart">백테스트 시작</label><input class="control" id="dateStart" type="date" value="2020-01-01"></div><span class="range-dash">→</span><div class="field filter-field"><label for="dateEnd">백테스트 종료</label><input class="control" id="dateEnd" type="date" value="2026-11-30"></div></div>
+          <div class="filter-divider"></div>
+          <div class="field filter-field"><label for="capital">초기 투자금액</label><div class="unit-wrap"><input class="control" id="capital" type="number" min="100" step="100" value="1000"><span class="unit">만원</span></div></div>
+          <div class="field filter-field"><label for="costBps">수수료·슬리피지</label><div class="unit-wrap"><input class="control" id="costBps" type="number" min="0" step="1" value="30"><span class="unit">bp</span></div></div>
+          <div class="filter-divider"></div>
+          <div class="toggle-row" style="grid-column:1/-1"><div class="toggle-copy"><strong>비교지수 포함</strong><span>전체 KOSPI 종합지수를 맥락 지표로 표시</span></div><label class="toggle" aria-label="비교지수 포함"><input id="benchmark" type="checkbox" checked><span class="slider"></span></label></div>
+        </div>
+        <div class="filter-footer"><small>필터는 신호 계산 전에 적용합니다.<br>수수료·슬리피지는 편도 기준의 프로토타입 입력값입니다.</small><button class="btn small" type="button" id="validateBtn">설정 확인</button></div>
+      </article>
+      <article class="card" id="resultPanel">
+        <div class="card-head result-head"><div class="head-left"><span class="step">03</span><div><h2>백테스트 결과</h2><p class="card-sub">실제 성과를 부풀리지 않고 연동 상태를 표시합니다.</p></div></div><div class="result-actions"><span class="micro-badge" id="runStatus">미실행</span><button class="btn primary small run-btn" id="runBtn" type="button"><svg viewBox="0 0 24 24" fill="none"><path d="m8 5 11 7-11 7V5Z" fill="currentColor"/></svg>백테스트 실행</button></div></div>
+        <div class="result-empty"><div class="result-state"><span class="state-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><span id="resultTitle">성과 계산 대기 중</span></div><p class="result-text" id="resultText">설정값은 조정할 수 있지만, 현재 화면에는 KRX 가격 데이터와 백테스트 엔진이 연결되어 있지 않습니다. 실행 버튼은 조건을 검증하고 요약만 생성합니다.</p><div class="result-tags" id="resultTags"><span class="result-tag">성과 데이터 미연동</span><span class="result-tag">실거래 주문 없음</span></div></div>
+        <div class="metrics" aria-label="계산될 성과지표"><div class="metric"><div class="metric-label">연환산 수익률</div><div class="metric-value pending">엔진 연결 후</div></div><div class="metric"><div class="metric-label">최대 낙폭</div><div class="metric-value pending">엔진 연결 후</div></div><div class="metric"><div class="metric-label">승률</div><div class="metric-value pending">엔진 연결 후</div></div><div class="metric"><div class="metric-label">수익 종목 수</div><div class="metric-value pending">엔진 연결 후</div></div></div>
+        <div class="result-foot"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/><path d="M12 11v5m0-8h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>실제 계산 시에는 거래비용·상장폐지·결측 OHLC·생존편향과 벤치마크 기준을 함께 명시해야 합니다.</span></div>
+      </article>
+      <article class="card filing-card" id="filingPanel">
+        <div class="card-head filing-head"><div class="head-left"><span class="step" style="border-color:#4a3d74;background:rgba(137,111,230,.12);color:#b4a6ff">04</span><div><h2>미국 투자 공시 모니터</h2><p class="card-sub">의원 PTR · 투자기관 13F</p></div></div><span class="filing-pill">DATA LINK PENDING</span></div>
+        <p class="filing-intro">전략 결과와 별도로 공개 신고를 추적할 공간입니다. 현재는 데이터 수집을 하지 않으며, 실명 거래·보유 내역을 표시하지 않습니다.</p>
+        <div class="filing-grid"><div class="filing-source"><div class="source-top"><span class="source-name">미국 의원</span><span class="source-tag">PTR</span></div><p class="source-desc">거래 공개 신고서의 제출일, 자산·거래 구분과 신고 지연을 확인하도록 설계</p><div class="source-status"><span class="dot"></span>공개자료 연동 필요</div></div><div class="filing-source"><div class="source-top"><span class="source-name">투자기관</span><span class="source-tag">13F</span></div><p class="source-desc">분기별 기관 보유 변화와 신규 편입·증액 항목을 추적하도록 설계</p><div class="source-status"><span class="dot"></span>공개자료 연동 필요</div></div></div>
+        <div class="filing-footer">공시자료는 제출 시차가 있으며, 공개 정보만으로 현재 보유 여부나 투자 성과를 단정할 수 없습니다.</div>
+      </article>
+    </section>
+    <div class="bottom-note"><span>개인 연구용 UI 프로토타입 · 투자자문이나 매매 신호가 아닙니다.</span><span>설정 저장은 현재 브라우저의 로컬 저장소에만 기록됩니다.</span></div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  const catalog = {
+    trend: [
+      {id:'ema', title:'EMA 골든크로스', desc:'단기 EMA가 장기 EMA 상향 돌파'},
+      {id:'macd', title:'MACD 시그널', desc:'MACD·시그널 교차 기반'},
+      {id:'donchian', title:'돈치안 브레이크아웃', desc:'최근 고점 돌파와 채널 청산'},
+      {id:'efficiency', title:'Efficiency Ratio', desc:'추세 효율 임계값 + 방향 필터'},
+      {id:'atr', title:'ATR 추세 필터', desc:'ATR 변동성·트레일링 스톱'}
+    ],
+    mean: [
+      {id:'rsibs', title:'RSI · IBS · 밴드', desc:'과매도와 일중 위치를 조합'},
+      {id:'connors2', title:'Connors RSI(2)', desc:'짧은 RSI 반등 신호'},
+      {id:'connors3', title:'Connors RSI(3)', desc:'RSI·연속일·랭크 조합'},
+      {id:'downdays', title:'연속 하락일', desc:'하락 누적 후 반전 조건'}
+    ],
+    momentum: [
+      {id:'mom126', title:'12-1 모멘텀', desc:'최근 한 달 제외한 12개월 추세'},
+      {id:'topn', title:'상대 모멘텀 Top-N', desc:'강한 종목을 주기적으로 편입'},
+      {id:'dual', title:'절대 + 상대 모멘텀', desc:'추세 필터 통과 종목만 보유'},
+      {id:'lowvol', title:'저변동성 모멘텀', desc:'모멘텀 순위와 변동성 조합'}
+    ],
+    custom: [
+      {id:'custom', title:'직접 규칙 조합', desc:'진입·청산 조건을 블록으로 구성'}
+    ]
+  };
+  const categoryNames = {trend:'추세추종',mean:'평균회귀',momentum:'모멘텀 / 포트폴리오',custom:'커스텀 전략'};
+  const names = Object.fromEntries(Object.values(catalog).flat().map(x=>[x.id,x.title]));
+  const state = {category:'trend',strategy:'ema'};
+  const choices = document.getElementById('strategyChoices');
+  const form = document.getElementById('parameterForm');
+  const toast = document.getElementById('toast');
+  let toastTimer;
+  const field = (label,id,value,unit='',opts={}) => `<div class="field"><label for="${id}">${label}${unit?`<em>${unit}</em>`:''}</label>${opts.options?`<select class="control" id="${id}">${opts.options.map(v=>`<option value="${v}" ${String(v)===String(value)?'selected':''}>${v}</option>`).join('')}</select>`:`<input class="control" id="${id}" type="number" min="${opts.min??1}" step="${opts.step??1}" value="${value}">`}</div>`;
+  const hintByStrategy = {
+    ema:'진입 예시: 빠른 EMA가 느린 EMA를 상향 돌파할 때. 청산 예시: 하향 교차 또는 ATR 스톱. 골든크로스 길이는 직접 바꿀 수 있습니다.',
+    macd:'가격 데이터 빈도와 신호 시점(종가 확정 후/다음 거래일 체결)을 엔진에서 고정해야 재현 가능한 결과가 됩니다.',
+    donchian:'진입 채널과 청산 채널을 분리해 과최적화 여부를 비교할 수 있게 설계했습니다.',
+    efficiency:'효율비율은 추세의 방향이 아니라 잡음 대비 이동 효율을 나타내는 필터 예시입니다.',
+    atr:'ATR은 변동성 척도입니다. 스톱·포지션 사이징 규칙은 실제 체결 모델과 함께 검증해야 합니다.',
+    rsibs:'RSI 과매도, IBS 하단, 밴드 하단 중 어떤 조건을 AND/OR로 묶을지 실제 엔진 규칙으로 확정해야 합니다.',
+    connors2:'Connors RSI(2) 예시 파라미터를 조절합니다. 수치 입력은 UI 데모이며 수익 결과가 계산되지는 않습니다.',
+    connors3:'단기 RSI·연속 상승/하락 길이·퍼센트랭크의 조합을 각자 조정할 수 있습니다.',
+    downdays:'연속 하락 횟수와 조회 기간을 설정합니다. 청산 규칙을 추가해 신호 정의를 완성할 수 있습니다.',
+    mom126:'과거 수익률 구간과 최근 제외 구간을 분리했습니다. 월별 리밸런싱 시점은 데이터 연동 때 명확히 고정해야 합니다.',
+    topn:'유동성 필터 통과 종목의 순위를 계산한 뒤 상위 N개를 보유하는 포트폴리오 예시입니다.',
+    dual:'상대 순위와 절대 모멘텀 필터를 함께 쓰는 예시입니다. 최대 보유 수와 동일가중 여부도 설정할 수 있습니다.',
+    lowvol:'모멘텀 순위에 변동성 필터를 더한 예시입니다. 향후 비교에서 시장 국면별 성과를 확인하는 편이 좋습니다.',
+    custom:'규칙을 추가·삭제하고 지표, 비교 연산자, 기준값을 지정하세요. 현재는 설정 인터페이스만 동작합니다.'
+  };
+  function showToast(msg){toast.textContent=msg;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),3200)}
+  function renderChoices(){
+    choices.innerHTML = catalog[state.category].map(s=>`<button type="button" class="strategy-option ${state.strategy===s.id?'selected':''}" data-strategy="${s.id}" aria-pressed="${state.strategy===s.id}"><span class="option-title">${s.title}</span><span class="option-desc">${s.desc}</span></button>`).join('');
+    choices.querySelectorAll('[data-strategy]').forEach(b=>b.addEventListener('click',()=>{state.strategy=b.dataset.strategy;renderChoices();renderForm()}));
+    document.getElementById('strategyBadge').textContent=categoryNames[state.category];
+  }
+  function renderForm(){
+    const id=state.strategy;
+    document.getElementById('configHeading').textContent=(names[id]||'직접 규칙 조합')+' 설정';
+    document.getElementById('strategyHint').textContent=hintByStrategy[id]||'';
+    const forms={
+      ema:`<div class="param-grid">${field('빠른 EMA','emaFast',20,'일', {options:[5,10,20,30,50]})}${field('느린 EMA','emaSlow',50,'일',{options:[20,50,100,150,200]})}${field('청산 규칙','emaExit','하향 교차','',{options:['하향 교차','ATR 트레일링','RSI 과열']})}</div>`,
+      macd:`<div class="param-grid">${field('빠른 길이','macdFast',12,'일')}${field('느린 길이','macdSlow',26,'일')}${field('시그널 길이','macdSignal',9,'일')}${field('신호 기준','macdMode','교차','',{options:['교차','0선 돌파']})}</div>`,
+      donchian:`<div class="param-grid">${field('진입 채널','donEntry',20,'일')}${field('청산 채널','donExit',10,'일')}${field('ATR 완충','donAtr',0.5,'배',{step:.1,min:0})}</div>`,
+      efficiency:`<div class="param-grid">${field('ER 계산 기간','erWindow',20,'일')}${field('최소 효율비율','erThreshold',0.3,'0~1',{step:.05,min:0})}${field('방향 EMA','erEma',50,'일')}</div>`,
+      atr:`<div class="param-grid">${field('ATR 기간','atrPeriod',14,'일')}${field('스톱 배수','atrMultiple',3,'배',{step:.25,min:.25})}${field('추세 확인 EMA','atrTrend',50,'일')}</div>`,
+      rsibs:`<div class="param-grid">${field('RSI 기간','rsiPeriod',2,'일')}${field('RSI 하한','rsiEntry',10,'기준',{min:1,max:50})}${field('IBS 하한','ibsEntry',0.2,'0~1',{step:.05,min:0})}${field('밴드 기간','bandPeriod',20,'일')}${field('밴드 폭','bandStd',2,'표준편차',{step:.1,min:.1})}</div>`,
+      connors2:`<div class="param-grid">${field('RSI 기간','crsi2Period',2,'일')}${field('랭크 기간','crsi2Rank',100,'일')}${field('매수 기준 이하','crsi2Buy',10,'RSI',{min:1,max:50})}${field('청산 기준 이상','crsi2Sell',70,'RSI',{min:50,max:99})}</div>`,
+      connors3:`<div class="param-grid">${field('단기 RSI 기간','crsi3Rsi',3,'일')}${field('연속일 RSI','crsi3Streak',2,'기간')}${field('퍼센트랭크 기간','crsi3Rank',100,'일')}${field('진입 기준 이하','crsi3Entry',15,'복합 RSI',{min:1,max:50})}</div>`,
+      downdays:`<div class="param-grid">${field('연속 하락일','downCount',3,'일')}${field('청산 기준','downExit',5,'일 내 반등')}${field('추가 필터','downFilter','없음','',{options:['없음','RSI 과매도','밴드 하단']})}</div>`,
+      mom126:`<div class="param-grid">${field('모멘텀 산출','momLookback',252,'거래일')}${field('최근 제외','momSkip',21,'거래일')}${field('리밸런싱','momRebalance','월간','',{options:['월간','주간','분기']})}${field('최소 모멘텀','momFloor',0,'초과',{step:.05,min:-1})}</div>`,
+      topn:`<div class="param-grid">${field('순위 산출 기간','topLookback',126,'거래일')}${field('최근 제외','topSkip',21,'거래일')}${field('상위 보유 수','topN',10,'종목',{min:1,max:100})}${field('리밸런싱','topRebalance','월간','',{options:['월간','주간','분기']})}${field('비중 방식','topWeight','동일가중','',{options:['동일가중','변동성 역가중']})}</div>`,
+      dual:`<div class="param-grid">${field('상대 모멘텀 기간','dualLookback',126,'거래일')}${field('절대 모멘텀 기준','dualFloor',0,'초과',{step:.05,min:-1})}${field('상위 편입 수','dualN',10,'종목',{min:1,max:100})}${field('리밸런싱','dualRebalance','월간','',{options:['월간','주간','분기']})}</div>`,
+      lowvol:`<div class="param-grid">${field('모멘텀 기간','lvLookback',126,'거래일')}${field('변동성 기간','lvVol',60,'거래일')}${field('후보군 상위','lvTop',30,'종목',{min:1,max:200})}${field('최종 보유 수','lvHold',10,'종목',{min:1,max:100})}</div>`,
+      custom:`<div class="custom-rules" id="customRules"><div class="rule-row"><select class="control" aria-label="지표"><option>EMA(20)</option><option>RSI(14)</option><option>MACD</option><option>Donchian High</option><option>ATR Stop</option><option>거래대금 평균</option></select><span class="rule-op">상향돌파</span><select class="control" aria-label="비교 대상"><option>EMA(50)</option><option>기준값</option><option>종가</option><option>최근 고점</option></select><button type="button" class="rule-remove" aria-label="규칙 삭제">×</button></div><div class="rule-row"><select class="control" aria-label="지표"><option>거래대금 평균</option><option>RSI(14)</option><option>EMA(20)</option><option>MACD</option></select><span class="rule-op">이상</span><select class="control" aria-label="기준값"><option>10억원</option><option>1억원</option><option>사용자 입력값</option></select><button type="button" class="rule-remove" aria-label="규칙 삭제">×</button></div><button class="rule-add" id="addRule" type="button">＋ 진입 규칙 추가</button></div><p class="form-hint">AND/OR 조합 및 청산 규칙은 실제 엔진 연동 시 확장할 수 있습니다.</p>`
+    };
+    form.innerHTML=forms[id]||forms.custom;
+    if(id==='custom'){
+      const bindRemove=()=>form.querySelectorAll('.rule-remove').forEach(b=>b.onclick=()=>{const rows=form.querySelectorAll('.rule-row');if(rows.length>1)b.closest('.rule-row').remove();else showToast('규칙을 하나 이상 남겨주세요.')});
+      bindRemove();
+      document.getElementById('addRule').onclick=()=>{const row=document.createElement('div');row.className='rule-row';row.innerHTML='<select class="control" aria-label="지표"><option>RSI(14)</option><option>EMA(20)</option><option>MACD</option><option>Donchian High</option><option>ATR Stop</option><option>거래대금 평균</option></select><span class="rule-op">이하</span><select class="control" aria-label="비교 대상"><option>기준값</option><option>EMA(50)</option><option>종가</option><option>최근 저점</option></select><button type="button" class="rule-remove" aria-label="규칙 삭제">×</button>';document.getElementById('customRules').insertBefore(row,document.getElementById('addRule'));bindRemove()};
+    }
+  }
+  document.querySelectorAll('.cat-tab').forEach(b=>b.addEventListener('click',()=>{state.category=b.dataset.category;state.strategy=catalog[state.category][0].id;document.querySelectorAll('.cat-tab').forEach(t=>{const active=t===b;t.classList.toggle('active',active);t.setAttribute('aria-selected',String(active))});renderChoices();renderForm()}));
+  function numVal(id){const v=Number(document.getElementById(id).value);return Number.isFinite(v)?v:0}
+  function updateStats(){document.getElementById('statUniverse').textContent=document.getElementById('universe').value;document.getElementById('statCap').textContent=numVal('marketCap').toLocaleString('ko-KR');document.getElementById('statTurnover').textContent=numVal('turnover').toLocaleString('ko-KR');document.getElementById('statHoldings').textContent=numVal('maxHoldings').toLocaleString('ko-KR')}
+  ['universe','marketCap','turnover','maxHoldings'].forEach(id=>document.getElementById(id).addEventListener('input',updateStats));
+  function configSummary(){
+    const start=document.getElementById('dateStart').value;const end=document.getElementById('dateEnd').value;
+    if(!start||!end||start>end)return {error:'종료일은 시작일보다 빠를 수 없습니다. 기간을 확인해 주세요.'};
+    if(numVal('marketCap')<0||numVal('turnover')<0||numVal('maxHoldings')<1)return {error:'시총·거래대금은 0 이상, 동시 보유는 1 이상으로 설정해 주세요.'};
+    return {start,end,universe:document.getElementById('universe').value,cap:numVal('marketCap'),turnover:numVal('turnover'),holdings:numVal('maxHoldings'),capital:numVal('capital'),cost:numVal('costBps'),benchmark:document.getElementById('benchmark').checked};
+  }
+  function summarize(){const s=configSummary();if(s.error){showToast(s.error);return null}return s}
+  function refreshResult(){const s=summarize();if(!s)return;const fmt=d=>d.replaceAll('-','.');document.getElementById('resultTitle').textContent='설정 요약 준비됨 · 성과는 미계산';document.getElementById('resultText').textContent=`${names[state.strategy]} 전략으로 ${fmt(s.start)}부터 ${fmt(s.end)}까지 ${s.universe}를 대상으로 설정했습니다. 현재는 실제 시세·엔진이 없어 성과지표를 계산하지 않습니다.`;document.getElementById('resultTags').innerHTML=`<span class="result-tag">${fmt(s.start)} — ${fmt(s.end)}</span><span class="result-tag">시총 ≥ ${s.cap.toLocaleString('ko-KR')}억원</span><span class="result-tag">거래대금 ≥ ${s.turnover.toLocaleString('ko-KR')}억원</span><span class="result-tag">최대 ${s.holdings}종목</span><span class="result-tag">${s.benchmark?'KOSPI 비교 포함':'비교지수 제외'}</span>`;document.getElementById('runStatus').textContent='설정 확인됨';document.getElementById('runStatus').classList.add('green');showToast('설정 요약을 만들었습니다. 실제 백테스트는 데이터·엔진 연결 후 가능합니다.')}
+  document.getElementById('runBtn').addEventListener('click',refreshResult);
+  document.getElementById('validateBtn').addEventListener('click',()=>{if(summarize())showToast('입력한 조건을 확인했습니다. 성과 수치는 아직 계산되지 않습니다.')});
+  const storageKey='quant-studio-prototype-v1';
+  function persist(){const ids=['universe','marketCap','turnover','maxHoldings','dateStart','dateEnd','capital','costBps'];const values=Object.fromEntries(ids.map(id=>[id,document.getElementById(id).value]));values.benchmark=document.getElementById('benchmark').checked;values.category=state.category;values.strategy=state.strategy;try{localStorage.setItem(storageKey,JSON.stringify(values));showToast('현재 브라우저에 설정을 저장했습니다.')}catch(e){showToast('브라우저 저장을 사용할 수 없습니다.')}}
+  document.getElementById('saveBtn').addEventListener('click',persist);
+  document.getElementById('resetBtn').addEventListener('click',()=>{try{localStorage.removeItem(storageKey)}catch(e){}location.reload()});
+  try{const saved=JSON.parse(localStorage.getItem(storageKey)||'null');if(saved){for(const id of ['universe','marketCap','turnover','maxHoldings','dateStart','dateEnd','capital','costBps'])if(saved[id]!==undefined)document.getElementById(id).value=saved[id];if(saved.benchmark!==undefined)document.getElementById('benchmark').checked=saved.benchmark;if(catalog[saved.category]&&catalog[saved.category].some(x=>x.id===saved.strategy)){state.category=saved.category;state.strategy=saved.strategy;document.querySelectorAll('.cat-tab').forEach(t=>{const active=t.dataset.category===state.category;t.classList.toggle('active',active);t.setAttribute('aria-selected',String(active))})}}}catch(e){}
+  document.querySelectorAll('[data-scroll]').forEach(b=>b.addEventListener('click',()=>document.querySelector(b.dataset.scroll)?.scrollIntoView({behavior:'smooth',block:'start'})));
+  renderChoices();renderForm();updateStats();
+})();
+</script>
+</body>
+</html>
