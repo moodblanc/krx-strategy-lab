@@ -18,7 +18,7 @@ const ERROR_TEXT = {
   'invalid-period': '시작일과 종료일을 확인해 주세요. 최소 2거래일이 필요합니다.',
   'outside-verified-range': `검증된 기간은 ${VERIFIED_START}~${VERIFIED_END}입니다.`,
   'invalid-config': '자금·필터·보유 수 설정을 확인해 주세요.',
-  'unsupported-strategy': '이 전략은 아직 실제 엔진에 연결되지 않았습니다. EMA 골든크로스와 Strategy E만 실제 계산됩니다.',
+  'unsupported-strategy': '이 전략은 아직 실제 계산 엔진에 연결되지 않았습니다.',
   'invalid-data': '이력 또는 비교지수 데이터의 형식·정렬 검증에 실패했습니다.',
   integrity: '파일 크기·SHA-256·행 수 검증에 실패했습니다. 다시 시도해 주세요.',
   'unsupported-browser': '이 브라우저는 gzip 스트리밍 또는 SHA-256 검증을 지원하지 않습니다.',
@@ -149,11 +149,28 @@ function renderResult(result, config) {
   setMetric('kospiPriceReturnPct', percent(summary.kospiPriceReturnPct));
   setMetric('endingCapital', money(summary.endingCapitalKrw));
 
-  const strategyName = config.kind === 'E' ? 'Strategy E' : 'Strategy 1 · EMA50/200 + MOM50';
+  const strategyNames = {
+    E: 'Strategy E',
+    EMA_MOM: 'Strategy 1 · EMA50/200 + MOM50',
+    MOM_12_1: '12-1 모멘텀',
+    MOM_TOPN: '상대 모멘텀 Top-N',
+    MOM_DUAL: '절대 + 상대 모멘텀',
+    MOM_LOWVOL: '저변동성 모멘텀'
+  };
+  const strategyName = strategyNames[config.kind] || config.kind;
   title.textContent = `${strategyName} 계산 완료`;
   body.textContent = `${result.period.start}~${result.period.end} · ${result.period.sessions.toLocaleString('ko-KR')}거래일 · 전체 ${config.universe} 유니버스 · 최대 동시 보유 ${config.maxHoldings}종목. KOSPI 종합은 가격수익률 맥락 지표로 함께 계산했으며 초과수익 기준으로 사용하지 않았습니다.`;
   const capEok = Math.round(result.config.marketCapFloorKrw / 100_000_000);
   const turnoverLabel = config.turnoverMode === 'avg20' ? '20일 평균 거래대금' : '당일 거래대금';
+  const momentumTags = config.kind === 'MOM_12_1'
+    ? [`12-1 기준 ${config.momentumLookback}일·최근 제외 ${config.momentumSkip}일 · 모멘텀 > ${percent(100 * config.momentumFloor)}`, `리밸런싱 ${config.rebalance}`]
+    : config.kind === 'MOM_TOPN'
+      ? [`Top-${Math.min(config.topN, config.maxHoldings)} 적용 (요청 ${config.topN}, 전체 보유 한도 ${config.maxHoldings})`, `리밸런싱 ${config.rebalance} · ${config.weightMode === 'inverse-vol' ? `${config.volatilityLookback}일 변동성 역가중` : '동일가중'}`]
+      : config.kind === 'MOM_DUAL'
+        ? [`상대순위 ${config.momentumLookback}일·최근 제외 ${config.momentumSkip}일`, `절대수익률 > ${percent(100 * config.absoluteMomentumFloor)} · Top-${Math.min(config.topN, config.maxHoldings)} · ${config.rebalance}`]
+      : config.kind === 'MOM_LOWVOL'
+        ? [`모멘텀 ${config.momentumLookback}일 · 상위 후보 ${config.lowVolCandidateCount}`, `${config.volatilityLookback}일 변동성 낮은 상위 ${Math.min(config.lowVolHoldings, config.maxHoldings)} · ${config.rebalance}`]
+      : [];
   setTags([
     `${result.period.start} — ${result.period.end}`,
     `${strategyName}`,
@@ -161,6 +178,7 @@ function renderResult(result, config) {
     `시총 하한 ${capEok.toLocaleString('ko-KR')}억원`,
     `${turnoverLabel} ≥ ${Number(config.minTurnover / 100_000_000).toLocaleString('ko-KR')}억원`,
     `최대 보유 ${config.maxHoldings}종목`,
+    ...momentumTags,
     '수수료 1.5bp · 슬리피지 10bp · 매도세 18bp',
     '실거래 주문 없음'
   ]);
@@ -174,7 +192,11 @@ function buildConfig() {
   const strategyId = document.querySelector('.strategy-option.selected')?.dataset.strategy || 'ema';
   const token = tokenInput.value.trim();
   tokenInput.value = '';
-  if (!['ema', 'strategyE'].includes(strategyId)) {
+  const strategyKinds = {
+    ema: 'EMA_MOM', strategyE: 'E', mom126: 'MOM_12_1',
+    topn: 'MOM_TOPN', dual: 'MOM_DUAL', lowvol: 'MOM_LOWVOL'
+  };
+  if (!strategyKinds[strategyId]) {
     throw new Error('unsupported-strategy');
   }
   if (!token) throw new Error('missing-token');
@@ -198,7 +220,7 @@ function buildConfig() {
   if (!['KRX 전체', 'KOSPI', 'KOSDAQ'].includes(universe)) throw new Error('invalid-config');
   const turnoverMode = $('turnoverMode').value === 'avg20' ? 'avg20' : 'daily';
   const config = {
-    kind: strategyId === 'strategyE' ? 'E' : 'EMA_MOM',
+    kind: strategyKinds[strategyId],
     start,
     end,
     universe,
@@ -211,6 +233,33 @@ function buildConfig() {
     slippageBps: 10,
     sellTaxBps: 18
   };
+  const rebalance = (id) => ({ '월간': 'monthly', '주간': 'weekly', '분기': 'quarterly' }[$(id)?.value] || 'monthly');
+  const numberValue = (id) => Number($(id)?.value);
+  if (strategyId === 'mom126') {
+    Object.assign(config, {
+      momentumLookback: numberValue('momLookback'), momentumSkip: numberValue('momSkip'),
+      momentumFloor: numberValue('momFloor'), rebalance: rebalance('momRebalance')
+    });
+  } else if (strategyId === 'topn') {
+    Object.assign(config, {
+      momentumLookback: numberValue('topLookback'), momentumSkip: numberValue('topSkip'),
+      topN: numberValue('topN'), rebalance: rebalance('topRebalance'),
+      weightMode: $('topWeight')?.value === '변동성 역가중' ? 'inverse-vol' : 'equal',
+      volatilityLookback: 60
+    });
+  } else if (strategyId === 'dual') {
+    Object.assign(config, {
+      momentumLookback: numberValue('dualLookback'), momentumSkip: 21,
+      absoluteMomentumFloor: numberValue('dualFloor'), topN: numberValue('dualN'),
+      rebalance: rebalance('dualRebalance')
+    });
+  } else if (strategyId === 'lowvol') {
+    Object.assign(config, {
+      momentumLookback: numberValue('lvLookback'), momentumSkip: 0,
+      volatilityLookback: numberValue('lvVol'), lowVolCandidateCount: numberValue('lvTop'),
+      lowVolHoldings: numberValue('lvHold'), rebalance: rebalance('lvRebalance')
+    });
+  }
   return { token, config };
 }
 
@@ -230,7 +279,7 @@ function startBacktest() {
   } catch (error) {
     showError(error?.message === 'unsupported-strategy' ? 'unsupported-strategy' : error?.message);
     if (error?.message === 'unsupported-strategy') {
-      body.textContent = '이 전략은 아직 실제 엔진에 연결되지 않았습니다. 현재는 EMA 골든크로스와 Strategy E만 실제로 계산됩니다.';
+      body.textContent = '이 전략은 아직 실제 계산 엔진에 연결되지 않았습니다. EMA, Strategy E, 그리고 네 모멘텀 카드가 연결된 전략입니다.';
     }
     return;
   }

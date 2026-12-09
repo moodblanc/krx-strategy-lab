@@ -4,6 +4,15 @@ const ATR_PERIOD = 14;
 const MAX_HOLDINGS = 5;
 const INITIAL_CAPITAL_DEFAULT = 100_000_000;
 const DEFAULT_RANGE = Object.freeze({ start: '2021-12-08', end: '2026-12-04' });
+const MOMENTUM_KINDS = new Set(['MOM_12_1', 'MOM_TOPN', 'MOM_DUAL', 'MOM_LOWVOL']);
+const STRATEGY_NAMES = Object.freeze({
+  EMA_MOM: 'Strategy 1 — EMA50/200 + MOM50',
+  E: 'Strategy E — ER20 pullback + EMA20 exit',
+  MOM_12_1: '12-1 모멘텀',
+  MOM_TOPN: '상대 모멘텀 Top-N',
+  MOM_DUAL: '절대 + 상대 모멘텀',
+  MOM_LOWVOL: '저변동성 모멘텀'
+});
 
 export class BacktestError extends Error {
   constructor(code, message = code) {
@@ -39,7 +48,7 @@ function pushRing(ring, value) {
   ring.length = Math.min(ring.length + 1, ring.values.length);
 }
 
-function makeTickerState(ticker, market) {
+function makeTickerState(ticker, market, closeWindow = 273, volatilityWindow = 60) {
   return {
     ticker,
     market,
@@ -47,7 +56,11 @@ function makeTickerState(ticker, market) {
     lastIndicatorClose: NaN,
     ema: Object.fromEntries(EMA_PERIODS.map((period) => [period, { value: NaN, count: 0 }])),
     ema50History: makeRing(10),
-    closeHistory: makeRing(201),
+    closeHistory: makeRing(Math.max(201, closeWindow + 1)),
+    returnHistory: makeRing(Math.max(2, volatilityWindow)),
+    returnSum: 0,
+    returnSquaredSum: 0,
+    returnCount: 0,
     highHistory: makeRing(20),
     touchHistory: makeRing(10),
     erHistory: makeRing(11),
@@ -63,6 +76,28 @@ function makeTickerState(ticker, market) {
     atrCount: 0,
     lastFeatures: null
   };
+}
+
+function updateRollingVolatility(state, dailyReturn) {
+  const ring = state.returnHistory;
+  const old = ring.values[ring.next];
+  if (Number.isFinite(old)) {
+    state.returnSum -= old;
+    state.returnSquaredSum -= old * old;
+    state.returnCount -= 1;
+  }
+  const value = Number.isFinite(dailyReturn) ? dailyReturn : NaN;
+  ring.values[ring.next] = value;
+  ring.next = (ring.next + 1) % ring.values.length;
+  ring.length = Math.min(ring.length + 1, ring.values.length);
+  if (Number.isFinite(value)) {
+    state.returnSum += value;
+    state.returnSquaredSum += value * value;
+    state.returnCount += 1;
+  }
+  if (ring.length !== ring.values.length || state.returnCount !== ring.values.length) return NaN;
+  const variance = (state.returnSquaredSum - state.returnSum ** 2 / state.returnCount) / (state.returnCount - 1);
+  return Math.sqrt(Math.max(0, variance));
 }
 
 function updateEwm(state, key, period, value) {
@@ -142,7 +177,7 @@ function updateAtr(state, previousClose, high, low) {
   return state.atrCount >= ATR_PERIOD ? state.atrValue : NaN;
 }
 
-function updateTickerForDate(state, row, benchmarkReturn) {
+function updateTickerForDate(state, row, benchmarkReturn, strategyConfig) {
   // Keep the first observed market label, matching the reference Python panel mapping.
   const open = num(row?.open);
   const high = num(row?.high);
@@ -164,7 +199,8 @@ function updateTickerForDate(state, row, benchmarkReturn) {
       markClose: NaN, turnover, marketCap, validOhlc, actual,
       ema20: NaN, ema50: NaN, ema120: NaN, ema200: NaN,
       mom50: NaN, ret60: NaN, rsi14: NaN, atr14: NaN, avgTurn20: NaN,
-      rs60: NaN, emaCrossUp: false, emaCrossDown: false,
+      rs60: NaN, momentumReturn: NaN, absoluteMomentumReturn: NaN, volatility: NaN,
+      emaCrossUp: false, emaCrossDown: false,
       signal1: false, signalE: false
     };
     return state.lastFeatures;
@@ -187,6 +223,16 @@ function updateTickerForDate(state, row, benchmarkReturn) {
   const close60 = ringLag(state.closeHistory, 60);
   const mom50 = Number.isFinite(close50) && close50 > 0 ? close / close50 - 1 : NaN;
   const ret60 = Number.isFinite(close60) && close60 > 0 ? close / close60 - 1 : NaN;
+  const momentumStart = ringLag(state.closeHistory, strategyConfig.momentumLookback);
+  const momentumRecent = strategyConfig.momentumSkip > 0
+    ? ringLag(state.closeHistory, strategyConfig.momentumSkip)
+    : close;
+  const momentumReturn = isPositive(momentumStart) && isPositive(momentumRecent)
+    ? momentumRecent / momentumStart - 1
+    : NaN;
+  const absoluteMomentumReturn = isPositive(momentumStart) ? close / momentumStart - 1 : NaN;
+  const dailyReturn = isPositive(previousClose) ? close / previousClose - 1 : NaN;
+  const volatility = updateRollingVolatility(state, dailyReturn);
   const rsi14 = updateRsi(state, previousClose, close);
   const atr14 = updateAtr(state, previousClose, indicatorHigh, indicatorLow);
   const averageTurnover20 = updateRollingTurnover(state, turnover);
@@ -257,6 +303,7 @@ function updateTickerForDate(state, row, benchmarkReturn) {
     turnover, marketCap, validOhlc, actual,
     ema20, ema50, ema120, ema200, mom50, ret60, rsi14, atr14,
     avgTurn20: averageTurnover20, turnoverAverageReady, rs60,
+    momentumReturn, absoluteMomentumReturn, volatility,
     emaCrossUp, emaCrossDown,
     signal1: actual && emaCrossUp && Number.isFinite(mom50) && mom50 > 0,
     signalE,
@@ -289,17 +336,52 @@ function validateConfig(config, manifest, dates) {
   const initialCapital = num(config.initialCapital ?? INITIAL_CAPITAL_DEFAULT);
   const marketCapFloor = num(config.marketCapFloor ?? 2_000 * 100_000_000);
   const minTurnover = num(config.minTurnover ?? 10 * 100_000_000);
-  const maxHoldings = Math.floor(num(config.maxHoldings ?? 5));
+  const maxHoldings = num(config.maxHoldings ?? 5);
   const commissionRate = num(config.commissionBps ?? 1.5) / 10_000;
   const slippageRate = num(config.slippageBps ?? 10) / 10_000;
   const sellTaxRate = num(config.sellTaxBps ?? 18) / 10_000;
-  const kind = config.kind === 'E' ? 'E' : 'EMA_MOM';
+  const kind = String(config.kind || 'EMA_MOM');
   const turnoverMode = config.turnoverMode === 'avg20' ? 'avg20' : 'daily';
   const universe = ['KRX 전체', 'KOSPI', 'KOSDAQ'].includes(config.universe) ? config.universe : 'KRX 전체';
+  const momentumDefaults = kind === 'MOM_12_1' ? { lookback: 252, skip: 21 }
+    : kind === 'MOM_TOPN' || kind === 'MOM_DUAL' ? { lookback: 126, skip: 21 }
+      : { lookback: 126, skip: 0 };
+  const momentumLookback = num(config.momentumLookback ?? momentumDefaults.lookback);
+  const momentumSkip = num(config.momentumSkip ?? momentumDefaults.skip);
+  const momentumFloor = num(config.momentumFloor ?? 0);
+  const absoluteMomentumFloor = num(config.absoluteMomentumFloor ?? 0);
+  const requestedTopN = num(config.topN ?? 10);
+  const lowVolCandidateCount = num(config.lowVolCandidateCount ?? 30);
+  const lowVolHoldings = num(config.lowVolHoldings ?? 10);
+  const volatilityLookback = num(config.volatilityLookback ?? 60);
+  const rebalance = String(config.rebalance || 'monthly');
+  const weightMode = String(config.weightMode || 'equal');
+  const recognizedKind = kind === 'EMA_MOM' || kind === 'E' || MOMENTUM_KINDS.has(kind);
   if (!(initialCapital > 0) || !(marketCapFloor >= 0) || !(minTurnover >= 0)
-      || maxHoldings < 1 || maxHoldings > MAX_HOLDINGS
-      || !(commissionRate >= 0) || !(slippageRate >= 0) || !(sellTaxRate >= 0)) {
+      || !Number.isInteger(maxHoldings) || maxHoldings < 1 || maxHoldings > MAX_HOLDINGS
+      || !(commissionRate >= 0) || !(slippageRate >= 0) || !(sellTaxRate >= 0)
+      || !recognizedKind) {
     throw new BacktestError('invalid-config', '투자금액·필터·보유 수·비용 설정을 확인해 주세요.');
+  }
+  if (MOMENTUM_KINDS.has(kind) && (
+    !Number.isInteger(momentumLookback) || momentumLookback < 2 || momentumLookback > 756
+    || !Number.isInteger(momentumSkip) || momentumSkip < 0 || momentumSkip >= momentumLookback
+    || !Number.isFinite(momentumFloor) || momentumFloor < -1 || momentumFloor > 20
+    || !Number.isFinite(absoluteMomentumFloor) || absoluteMomentumFloor < -1 || absoluteMomentumFloor > 20
+    || !Number.isInteger(volatilityLookback) || volatilityLookback < 2 || volatilityLookback > 504
+    || !['monthly', 'weekly', 'quarterly'].includes(rebalance)
+  )) throw new BacktestError('invalid-config', '모멘텀 기간·기준·리밸런싱 설정을 확인해 주세요.');
+  if ((kind === 'MOM_TOPN' || kind === 'MOM_DUAL')
+      && (!Number.isInteger(requestedTopN) || requestedTopN < 1 || requestedTopN > 100)) {
+    throw new BacktestError('invalid-config', '상위 보유 수를 1~100종목으로 설정해 주세요.');
+  }
+  if (kind === 'MOM_TOPN' && !['equal', 'inverse-vol'].includes(weightMode)) {
+    throw new BacktestError('invalid-config', '비중 방식을 확인해 주세요.');
+  }
+  if (kind === 'MOM_LOWVOL'
+      && (!Number.isInteger(lowVolCandidateCount) || lowVolCandidateCount < 1 || lowVolCandidateCount > 200
+        || !Number.isInteger(lowVolHoldings) || lowVolHoldings < 1 || lowVolHoldings > 100)) {
+    throw new BacktestError('invalid-config', '저변동성 후보군·보유 수 설정을 확인해 주세요.');
   }
   const actualStart = requestedDates[0];
   const actualEnd = requestedDates[requestedDates.length - 1];
@@ -310,6 +392,10 @@ function validateConfig(config, manifest, dates) {
     start: actualStart, end: actualEnd, requestedStart: start, requestedEnd: end,
     initialCapital, marketCapFloor, minTurnover, maxHoldings,
     commissionRate, slippageRate, sellTaxRate, kind, turnoverMode, universe,
+    momentumLookback, momentumSkip, momentumFloor, absoluteMomentumFloor,
+    topN: requestedTopN, lowVolCandidateCount, lowVolHoldings, volatilityLookback,
+    rebalance, weightMode,
+    momentumWindow: MOMENTUM_KINDS.has(kind) ? momentumLookback : 273,
     strategyCapFloor: kind === 'E' ? Math.max(marketCapFloor, 500_000_000_000) : marketCapFloor,
     slotWeight: 1 / maxHoldings
   };
@@ -319,6 +405,7 @@ class Simulator {
   constructor(config, dates, kind) {
     this.config = config;
     this.kind = kind;
+    this.isMomentum = MOMENTUM_KINDS.has(kind);
     this.dates = dates;
     this.cash = config.initialCapital;
     this.positions = new Map();
@@ -384,7 +471,8 @@ class Simulator {
     if (!isPositive(basePrice)) return false;
     const fillPrice = basePrice * (1 + this.config.slippageRate);
     const unitOutlay = fillPrice * (1 + this.config.commissionRate);
-    const positionTarget = this.config.slotWeight * targetEquity;
+    const candidateWeight = Number.isFinite(candidate.targetWeight) ? candidate.targetWeight : this.config.slotWeight;
+    const positionTarget = candidateWeight * targetEquity;
     const qty = Math.min(
       Math.floor(positionTarget / unitOutlay),
       Math.floor(Math.max(0, this.cash) / unitOutlay)
@@ -412,7 +500,9 @@ class Simulator {
     this.executions.push({
       date: this.dates[dayIndex], ticker: candidate.ticker, side: 'BUY', qty,
       base_price: basePrice, fill_price: fillPrice,
-      reason: this.kind === 'E' ? 'E_ER20_PULLBACK_NEXT_TRADABLE_OPEN' : 'EMA50_200_GC_MOM50_POSITIVE_NEXT_TRADABLE_OPEN',
+      reason: this.kind === 'E' ? 'E_ER20_PULLBACK_NEXT_TRADABLE_OPEN'
+        : this.isMomentum ? 'MOMENTUM_REBALANCE_NEXT_TRADABLE_OPEN'
+          : 'EMA50_200_GC_MOM50_POSITIVE_NEXT_TRADABLE_OPEN',
       commission_krw: commission, sell_tax_krw: 0, slippage_krw: slippage
     });
     this.filledEntries += 1;
@@ -420,8 +510,70 @@ class Simulator {
     return true;
   }
 
+  rebalancePosition(candidate, dayIndex, features, targetEquity) {
+    const position = this.positions.get(candidate.ticker);
+    if (!position) return this.buy(candidate, dayIndex, features, targetEquity);
+    const item = features.get(candidate.ticker);
+    const basePrice = item?.open;
+    if (!item?.actual || !isPositive(basePrice)) return false;
+    const targetWeight = Number.isFinite(candidate.targetWeight) ? candidate.targetWeight : this.config.slotWeight;
+    const targetQty = Math.floor(targetWeight * targetEquity
+      / (basePrice * (1 + this.config.slippageRate) * (1 + this.config.commissionRate)));
+    const difference = targetQty - position.qty;
+    if (difference === 0) return true;
+    if (targetQty < 1) {
+      this.recordSell(candidate.ticker, basePrice, dayIndex, 'MOMENTUM_REBALANCE_CLOSE_NEXT_OPEN', candidate.signalIndex);
+      return true;
+    }
+    if (difference > 0) {
+      const fillPrice = basePrice * (1 + this.config.slippageRate);
+      const unitOutlay = fillPrice * (1 + this.config.commissionRate);
+      const qty = Math.min(difference, Math.floor(Math.max(0, this.cash) / unitOutlay));
+      if (qty < 1) return false;
+      const notional = qty * fillPrice;
+      const commission = notional * this.config.commissionRate;
+      const outlay = notional + commission;
+      const priorQty = position.qty;
+      this.cash -= outlay;
+      position.cashflow -= outlay;
+      position.entryCost += outlay;
+      position.entryFill = (position.entryFill * priorQty + fillPrice * qty) / (priorQty + qty);
+      position.qty += qty;
+      const slippage = qty * (fillPrice - basePrice);
+      this.costs.commission_krw += commission;
+      this.costs.slippage_krw += slippage;
+      this.executions.push({
+        date: this.dates[dayIndex], ticker: candidate.ticker, side: 'BUY', qty,
+        base_price: basePrice, fill_price: fillPrice, reason: 'MOMENTUM_REBALANCE_ADD',
+        commission_krw: commission, sell_tax_krw: 0, slippage_krw: slippage
+      });
+      return true;
+    }
+    const qty = -difference;
+    const fillPrice = basePrice * (1 - this.config.slippageRate);
+    const notional = qty * fillPrice;
+    const commission = notional * this.config.commissionRate;
+    const tax = notional * this.config.sellTaxRate;
+    const proceeds = notional - commission - tax;
+    const slippage = qty * (basePrice - fillPrice);
+    this.cash += proceeds;
+    position.cashflow += proceeds;
+    position.qty -= qty;
+    this.costs.commission_krw += commission;
+    this.costs.sell_tax_krw += tax;
+    this.costs.slippage_krw += slippage;
+    this.executions.push({
+      date: this.dates[dayIndex], ticker: candidate.ticker, side: 'SELL', qty,
+      base_price: basePrice, fill_price: fillPrice, reason: 'MOMENTUM_REBALANCE_TRIM',
+      commission_krw: commission, sell_tax_krw: tax, slippage_krw: slippage
+    });
+    return true;
+  }
+
   score(features) {
-    return this.kind === 'E' ? features.rs60 : features.mom50;
+    if (this.kind === 'E') return features.rs60;
+    if (this.isMomentum) return features.momentumReturn;
+    return features.mom50;
   }
 
   enqueueSignals(dayIndex, features, queueEntries = true) {
@@ -456,11 +608,98 @@ class Simulator {
     return marketAllowed && capAllowed && liquidityAllowed && item.signalE;
   }
 
+  isEligibleMomentum(item) {
+    const marketAllowed = this.config.universe === 'KRX 전체' || item.market === this.config.universe;
+    const capAllowed = Number.isFinite(item.marketCap) && item.marketCap >= this.config.strategyCapFloor;
+    const liquidityValue = this.config.turnoverMode === 'avg20' ? item.avgTurn20 : item.turnover;
+    const liquidityAllowed = Number.isFinite(liquidityValue) && liquidityValue >= this.config.minTurnover;
+    return item.actual && marketAllowed && capAllowed && liquidityAllowed && Number.isFinite(item.momentumReturn);
+  }
+
+  isRebalanceDate(dayIndex) {
+    const current = this.dates[dayIndex];
+    const next = this.dates[dayIndex + 1];
+    if (!current || !next) return false;
+    if (this.config.rebalance === 'monthly') return current.slice(0, 7) !== next.slice(0, 7);
+    if (this.config.rebalance === 'quarterly') {
+      const quarterKey = (date) => `${date.slice(0, 4)}-${Math.floor((Number(date.slice(5, 7)) - 1) / 3)}`;
+      return quarterKey(current) !== quarterKey(next);
+    }
+    const isoWeekKey = (date) => {
+      const day = new Date(`${date}T00:00:00Z`);
+      day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7));
+      const yearStart = Date.UTC(day.getUTCFullYear(), 0, 1);
+      const week = Math.ceil(((day.getTime() - yearStart) / 86_400_000 + 1) / 7);
+      return `${day.getUTCFullYear()}-${week}`;
+    };
+    return isoWeekKey(current) !== isoWeekKey(next);
+  }
+
+  selectMomentumTargets(dayIndex, features) {
+    let eligible = [...features.values()].filter((item) => this.isEligibleMomentum(item));
+    if (this.kind === 'MOM_TOPN' && this.config.weightMode === 'inverse-vol') {
+      eligible = eligible.filter((item) => Number.isFinite(item.volatility) && item.volatility > 0);
+    }
+    let selected;
+    let targetCount;
+    if (this.kind === 'MOM_LOWVOL') {
+      const momentumPool = eligible
+        .filter((item) => item.momentumReturn > 0 && Number.isFinite(item.volatility))
+        .sort((a, b) => b.momentumReturn - a.momentumReturn || a.ticker.localeCompare(b.ticker))
+        .slice(0, this.config.lowVolCandidateCount);
+      selected = momentumPool.sort((a, b) => a.volatility - b.volatility || a.ticker.localeCompare(b.ticker));
+      targetCount = Math.min(this.config.lowVolHoldings, this.config.maxHoldings);
+    } else {
+      if (this.kind === 'MOM_12_1') eligible = eligible.filter((item) => item.momentumReturn > this.config.momentumFloor);
+      if (this.kind === 'MOM_DUAL') eligible = eligible.filter((item) => item.absoluteMomentumReturn > this.config.absoluteMomentumFloor);
+      eligible.sort((a, b) => b.momentumReturn - a.momentumReturn || a.ticker.localeCompare(b.ticker));
+      selected = eligible;
+      targetCount = this.kind === 'MOM_12_1' ? this.config.maxHoldings
+        : Math.min(this.config.topN, this.config.maxHoldings);
+    }
+    selected = selected.slice(0, targetCount);
+    if (!selected.length) return [];
+
+    let rawWeights = selected.map(() => 1);
+    if (this.kind === 'MOM_TOPN' && this.config.weightMode === 'inverse-vol') {
+      rawWeights = selected.map((item) => 1 / Math.max(Number.isFinite(item.volatility) ? item.volatility : 0, 0.0001));
+    }
+    const totalWeight = rawWeights.reduce((sum, weight) => sum + weight, 0);
+    return selected.map((item, index) => ({
+      ticker: item.ticker,
+      signalIndex: dayIndex,
+      score: this.kind === 'MOM_LOWVOL' ? -item.volatility : item.momentumReturn,
+      targetWeight: rawWeights[index] / totalWeight,
+      atr14: item.atr14
+    }));
+  }
+
+  applyMomentumTargets(dayIndex, features) {
+    const targets = this.selectMomentumTargets(dayIndex, features);
+    const targetTickers = new Set(targets.map((item) => item.ticker));
+    for (const [ticker, position] of this.positions) {
+      if (targetTickers.has(ticker)) {
+        position.exitPending = false;
+        position.exitSignalIndex = null;
+        position.exitReason = null;
+      } else {
+        position.exitPending = true;
+        position.exitSignalIndex = dayIndex;
+        position.exitReason = 'MOMENTUM_REBALANCE_EXIT_NEXT_OPEN';
+      }
+    }
+    this.pendingEntries.clear();
+    for (const target of targets) this.pendingEntries.set(target.ticker, target);
+    this.eligibleSignals += targets.length;
+  }
+
   processDay(dayIndex, features) {
     const date = this.dates[dayIndex];
     if (dayIndex === 0) {
       this.equity[dayIndex] = this.cash;
-      this.enqueueSignals(dayIndex, features);
+      if (this.isMomentum) {
+        if (dayIndex < this.dates.length - 1) this.applyMomentumTargets(dayIndex, features);
+      } else this.enqueueSignals(dayIndex, features);
       this.previousFeatures = features;
       return;
     }
@@ -486,8 +725,13 @@ class Simulator {
 
     const ready = [];
     for (const [ticker, candidate] of [...this.pendingEntries]) {
-      if (this.positions.has(ticker)) {
+      if (this.positions.has(ticker) && !this.isMomentum) {
         this.pendingEntries.delete(ticker);
+        continue;
+      }
+      if (this.isMomentum && candidate.signalIndex < signalIndex) {
+        this.pendingEntries.delete(ticker);
+        this.cancelledStale += 1;
         continue;
       }
       if (this.kind === 'EMA_MOM' && candidate.signalIndex < signalIndex) {
@@ -503,12 +747,16 @@ class Simulator {
     }
     ready.sort((a, b) => b.score - a.score || a.signalIndex - b.signalIndex || a.ticker.localeCompare(b.ticker));
     for (const candidate of ready) {
-      if (this.positions.size >= this.config.maxHoldings) {
+      const alreadyHeld = this.positions.has(candidate.ticker);
+      if (!alreadyHeld && this.positions.size >= this.config.maxHoldings) {
         this.missedNoSlot += 1;
         this.pendingEntries.delete(candidate.ticker);
         continue;
       }
-      if (this.buy(candidate, dayIndex, features, targetEquity)) this.pendingEntries.delete(candidate.ticker);
+      const executed = this.isMomentum
+        ? this.rebalancePosition(candidate, dayIndex, features, targetEquity)
+        : this.buy(candidate, dayIndex, features, targetEquity);
+      if (executed) this.pendingEntries.delete(candidate.ticker);
     }
 
     // Close-based exits are generated only from a valid tradable bar.
@@ -524,7 +772,7 @@ class Simulator {
           if (!position.exitPending) position.exitSignalIndex = dayIndex;
           position.exitPending = true;
         }
-      } else {
+      } else if (this.kind === 'EMA_MOM') {
         const rsiHit = Number.isFinite(item.rsi14) && item.rsi14 > 70;
         const crossHit = item.emaCrossDown;
         if (rsiHit || crossHit) {
@@ -541,7 +789,9 @@ class Simulator {
 
     this.maxConcurrent = Math.max(this.maxConcurrent, this.positions.size);
     this.equity[dayIndex] = this.markClose(features);
-    this.enqueueSignals(dayIndex, features, dayIndex < this.dates.length - 1);
+    if (this.isMomentum) {
+      if (dayIndex < this.dates.length - 1 && this.isRebalanceDate(dayIndex)) this.applyMomentumTargets(dayIndex, features);
+    } else this.enqueueSignals(dayIndex, features, dayIndex < this.dates.length - 1);
     this.previousFeatures = features;
   }
 
@@ -601,7 +851,7 @@ class Simulator {
       };
     });
     return {
-      strategy: this.kind === 'E' ? 'Strategy E — ER20 pullback + EMA20 exit' : 'Strategy 1 — EMA50/200 + MOM50, RSI/EMA-cross exits',
+      strategy: STRATEGY_NAMES[this.kind] || this.kind,
       strategyKind: this.kind,
       netReturnPct: 100 * netReturn,
       endingCapitalKrw: endCapital,
@@ -723,13 +973,15 @@ export async function runBacktest({ rows, benchmarkRows, manifest, config = {}, 
     for (const [ticker, row] of dailyRows) {
       const market = String(row.market || '').toUpperCase();
       if (!['KOSPI', 'KOSDAQ'].includes(market)) throw new BacktestError('invalid-data', '이력 시장 구분을 확인할 수 없습니다.');
-      if (!states.has(ticker)) states.set(ticker, makeTickerState(ticker, market));
+      if (!states.has(ticker)) {
+        states.set(ticker, makeTickerState(ticker, market, validated.momentumWindow, validated.volatilityLookback));
+      }
     }
     const dailyFeatures = new Map();
     const benchReturns = benchmarkReturn.get(date) || {};
     for (const [ticker, state] of states) {
       const row = dailyRows.get(ticker) || null;
-      const item = updateTickerForDate(state, row, benchReturns[state.market]);
+      const item = updateTickerForDate(state, row, benchReturns[state.market], validated);
       const marketAllowed = validated.universe === 'KRX 전체' || item.market === validated.universe;
       const capAllowed = Number.isFinite(item.marketCap) && item.marketCap >= validated.strategyCapFloor;
       const liquidityValue = validated.turnoverMode === 'avg20' ? item.avgTurn20 : item.turnover;
@@ -764,6 +1016,11 @@ export async function runBacktest({ rows, benchmarkRows, manifest, config = {}, 
       marketCapFloorKrw: validated.strategyCapFloor,
       turnoverMode: validated.turnoverMode, minTurnoverKrw: validated.minTurnover,
       maxHoldings: validated.maxHoldings, slotWeightPct: 100 * validated.slotWeight,
+      momentumLookback: validated.momentumLookback, momentumSkip: validated.momentumSkip,
+      momentumFloor: validated.momentumFloor, absoluteMomentumFloor: validated.absoluteMomentumFloor,
+      topN: validated.topN, lowVolCandidateCount: validated.lowVolCandidateCount,
+      lowVolHoldings: validated.lowVolHoldings, volatilityLookback: validated.volatilityLookback,
+      rebalance: validated.rebalance, weightMode: validated.weightMode,
       initialCapitalKrw: validated.initialCapital,
       commissionBps: 10_000 * validated.commissionRate,
       slippageBps: 10_000 * validated.slippageRate,
