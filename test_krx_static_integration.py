@@ -40,6 +40,11 @@ class KrxPagesIntegrationTests(unittest.TestCase):
         self.assertIn('Strategy E', self.html)
         self.assertIn('매도세 18bp', self.html)
 
+    def test_actual_ema_engine_does_not_offer_unimplemented_periods(self):
+        self.assertIn("field('빠른 EMA','emaFast',50,'일', {options:[50]})", self.html)
+        self.assertIn("field('느린 EMA','emaSlow',200,'일',{options:[200]})", self.html)
+        self.assertIn('거래대금 기준은 당일 또는 20일 평균 중 선택할 수 있습니다', self.html)
+
     def test_us_ptr_ui_and_local_responsive_styles_are_preserved(self):
         for marker in ("filingPanel", "ptrList", "ptrCoverageBadge", "House Clerk", "SEC Form 13F — 미연동"):
             self.assertIn(marker, self.html)

@@ -96,7 +96,7 @@
           <button class="cat-tab active" data-category="trend" role="tab" aria-selected="true">추세추종</button><button class="cat-tab" data-category="mean" role="tab" aria-selected="false">평균회귀</button><button class="cat-tab" data-category="momentum" role="tab" aria-selected="false">모멘텀</button><button class="cat-tab" data-category="custom" role="tab" aria-selected="false">커스텀</button>
         </div>
         <div class="strategy-grid" id="strategyChoices" aria-label="세부 전략 선택"></div>
-        <div class="config-box"><div class="config-title"><strong id="configHeading">EMA 골든크로스 설정</strong><span>값을 바꾸면 조건 미리보기에 반영됩니다</span></div><div id="parameterForm"></div><p class="form-hint" id="strategyHint"></p></div>
+        <div class="config-box"><div class="config-title"><strong id="configHeading">EMA 골든크로스 설정</strong><span>연결된 전략의 규칙은 고정되어 있습니다</span></div><div id="parameterForm"></div><p class="form-hint" id="strategyHint"></p></div>
       </article>
       <article class="card" id="filtersPanel">
         <div class="card-head"><div class="head-left"><span class="step">02</span><div><h2>스크리닝 · 백테스트 조건</h2><p class="card-sub">대상 시장, 유동성, 기간과 포트폴리오 기준</p></div></div><span class="micro-badge">KRX Universe</span></div>
@@ -175,7 +175,7 @@
   const field = (label,id,value,unit='',opts={}) => `<div class="field"><label for="${id}">${label}${unit?`<em>${unit}</em>`:''}</label>${opts.options?`<select class="control" id="${id}">${opts.options.map(v=>`<option value="${v}" ${String(v)===String(value)?'selected':''}>${v}</option>`).join('')}</select>`:`<input class="control" id="${id}" type="number" min="${opts.min??1}" step="${opts.step??1}" value="${value}">`}</div>`;
   const hintByStrategy = {
     ema:'EMA50/200 상향 교차와 양의 MOM50에서 다음 거래일 시가 진입, RSI14 > 70 또는 EMA50/200 하향 교차에서 다음 거래일 시가 청산합니다. 기본은 시총 2,000억원 이상·당일 거래대금 10억원 이상·최대 5종목입니다. 20일 평균 거래대금 기준은 별도 선택할 수 있습니다.',
-    strategyE:'EMA 전략과 분리된 후보입니다. ER20 눌림·EMA20 돌파 조건을 사용하고, 시총 하한 5,000억원과 20일 평균 거래대금 10억원이 기준입니다. 청산·ATR 스톱을 포함한 고정 규칙으로 계산합니다.',
+    strategyE:'EMA 전략과 분리된 후보입니다. ER20 눌림·EMA20 돌파 조건과 시총 하한 5,000억원을 적용합니다. 거래대금 기준은 당일 또는 20일 평균 중 선택할 수 있습니다. 청산·ATR 스톱을 포함한 고정 규칙으로 계산합니다.',
     macd:'가격 데이터 빈도와 신호 시점(종가 확정 후/다음 거래일 체결)을 엔진에서 고정해야 재현 가능한 결과가 됩니다.',
     donchian:'진입 채널과 청산 채널을 분리해 과최적화 여부를 비교할 수 있게 설계했습니다.',
     efficiency:'효율비율은 추세의 방향이 아니라 잡음 대비 이동 효율을 나타내는 필터 예시입니다.',
@@ -201,7 +201,7 @@
     document.getElementById('configHeading').textContent=(names[id]||'직접 규칙 조합')+' 설정';
     document.getElementById('strategyHint').textContent=hintByStrategy[id]||'';
     const forms={
-      ema:`<div class="param-grid">${field('빠른 EMA','emaFast',50,'일', {options:[5,10,20,30,50]})}${field('느린 EMA','emaSlow',200,'일',{options:[20,50,100,150,200]})}${field('청산 규칙','emaExit','RSI14 > 70 또는 EMA 하향 교차','',{options:['RSI14 > 70 또는 EMA 하향 교차']})}</div>`,
+      ema:`<div class="param-grid">${field('빠른 EMA','emaFast',50,'일', {options:[50]})}${field('느린 EMA','emaSlow',200,'일',{options:[200]})}${field('청산 규칙','emaExit','RSI14 > 70 또는 EMA 하향 교차','',{options:['RSI14 > 70 또는 EMA 하향 교차']})}</div>`,
       strategyE:`<div class="form-hint">E 조건 고정 규칙: 이전 20일 고점 돌파, 최근 EMA20 눌림, ER20 ≥ 0.4와 추세 필터로 진입 후보 선정. 다음 거래일 시가 진입, 종가 EMA20 하향 이탈은 다음 거래일 시가 청산, 초기 스톱은 2.5 × ATR14입니다. 시총 하한 5,000억원이며 EMA 전략과 합산하지 않습니다.</div>`,
       macd:`<div class="param-grid">${field('빠른 길이','macdFast',12,'일')}${field('느린 길이','macdSlow',26,'일')}${field('시그널 길이','macdSignal',9,'일')}${field('신호 기준','macdMode','교차','',{options:['교차','0선 돌파']})}</div>`,
       donchian:`<div class="param-grid">${field('진입 채널','donEntry',20,'일')}${field('청산 채널','donExit',10,'일')}${field('ATR 완충','donAtr',0.5,'배',{step:.1,min:0})}</div>`,
