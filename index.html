@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#07111f">
-  <meta name="description" content="개인 연구용 대시보드와 미국 하원 공개 PTR 신고 피드">
+  <meta name="description" content="실제 KRX 과거 데이터 백테스트와 미국 하원 공개 PTR 신고 피드를 제공하는 개인 연구용 대시보드">
   <title>퀀트 스튜디오 — KRX·미국 공시 통합본</title>
   <link rel="stylesheet" href="./krx-panel.css">
   <style>
@@ -36,6 +36,9 @@
     .ptr-status-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:11px 0 13px}.ptr-status-box{border:1px solid #293d53;background:#0a1725;border-radius:10px;padding:9px 10px;min-width:0}.ptr-status-label{display:block;color:#8095aa;font-size:9px}.ptr-status-value{display:block;color:#dce7f1;font-size:11px;font-weight:700;margin-top:3px;overflow-wrap:anywhere}.ptr-caveat{border:1px solid rgba(230,178,82,.24);background:rgba(181,128,43,.09);border-radius:9px;padding:9px 10px;color:#c3b58f;font-size:10px;line-height:1.5;margin:9px 0}.ptr-section-title{font-size:11px;color:#cbd8e5;font-weight:750;margin:12px 0 7px}.ptr-list{display:grid;gap:8px;max-height:360px;overflow:auto;padding-right:3px}.ptr-row{border:1px solid #263a51;background:#0a1725;border-radius:10px;padding:10px}.ptr-row h3{font-size:11px;margin:0 0 5px;color:#ecf3f9}.ptr-row p{font-size:9px;color:#9aadc0;margin:3px 0;line-height:1.45}.ptr-row .ptr-amount{color:#e5ce94;font-weight:700}.ptr-row a,.ptr-source-link{display:inline-block;color:#87dfc8;font-size:9px;text-decoration:underline;text-underline-offset:2px;margin-top:5px}.ptr-empty{color:#96a8bb;font-size:10px}.ptr-13f{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #483a42;background:#21171c;padding:9px 10px;border-radius:9px;margin-top:12px}.ptr-13f strong{font-size:10px;color:#efc1a7}.ptr-13f span{font-size:9px;color:#a98d86}.ptr-footnote{font-size:9px;color:#788da2;line-height:1.5;margin-top:10px}
     @media(max-width:580px){.ptr-status-grid{gap:6px}.ptr-status-box{padding:8px}.ptr-list{max-height:420px}}
   </style>
+  <style>
+    .backtest-auth{display:grid;gap:6px;margin:0 0 12px;padding:11px;border:1px solid #263b52;border-radius:11px;background:#0a1725}.backtest-auth label{color:#c6d6e4;font-size:10px;font-weight:700}.backtest-auth input{width:100%;height:36px;border:1px solid #2a3d53;border-radius:8px;background:#071321;color:#e0eaf3;padding:0 10px}.backtest-auth small,.backtest-progress,.data-quality{color:#8297ad;font-size:9px;line-height:1.5}.backtest-progress{min-height:16px;margin:8px 0}.chart-wrap{margin-top:12px;padding:12px 10px 8px;border:1px solid #22364c;background:#0a1725;border-radius:12px}.chart-wrap[hidden]{display:none}.chart-title{display:flex;justify-content:space-between;gap:8px;color:#bfcfdd;font-size:10px;font-weight:700;margin:0 4px 8px}.chart-legend{display:flex;gap:12px;flex-wrap:wrap;color:#8fa3b7;font-size:9px}.chart-legend span{display:inline-flex;align-items:center;gap:5px}.legend-line{width:14px;height:2px;background:var(--mint)}.legend-line.benchmark{background:var(--amber)}#equityChart{display:block;width:100%;height:auto;min-height:150px}.chart-grid{stroke:#23364a;stroke-width:1}.chart-label{fill:#8195aa;font-size:10px}.data-quality{margin-top:10px;padding:9px 10px;border-radius:9px;background:#0a1725;border:1px solid #22364c}.result-tags .result-tag{max-width:100%;overflow-wrap:anywhere}
+  </style>
 
 </head>
 <body>
@@ -57,12 +60,12 @@
     </div>
   </aside>
   <main id="top">
-    <div class="topbar"><div class="crumb"><span>내 워크스페이스</span><span class="crumb-sep">/</span><strong>전략 실험실</strong></div><div class="top-actions"><span class="mode-badge"><span class="dot"></span>프로토타입 모드</span></div></div>
+    <div class="topbar"><div class="crumb"><span>내 워크스페이스</span><span class="crumb-sep">/</span><strong>전략 실험실</strong></div><div class="top-actions"><span class="mode-badge"><span class="dot"></span>실제 데이터 계산</span></div></div>
     <header class="hero">
       <div><div class="eyebrow">KOREA EQUITY · STRATEGY BUILDER</div><h1>전략 실험실</h1><p>전략의 세부 규칙과 종목 필터를 직접 조정하고, 같은 기준으로 비교할 백테스트 설정을 만들어보세요.</p></div>
       <div class="hero-actions"><button class="btn subtle" id="resetBtn" type="button">초기화</button><button class="btn" id="saveBtn" type="button">설정 저장</button></div>
     </header>
-    <div class="notice" role="note"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v5m0 3h.01M10.3 3.9 2.7 17.2A2 2 0 0 0 4.4 20h15.2a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>연구용 대시보드입니다.</strong> 아래 KRX 패널은 PAT 입력 시 비공개 저장소의 일별 스냅샷만 표시합니다. 이 데이터는 전략 신호나 성과 계산에 연결되지 않으며 백테스트·투자 추천은 실행되지 않습니다. 미국 하원 PTR은 공식 원문을 자동 파싱한 제한된 최근 신고 목록이며 실시간·전체 의원 자료가 아닙니다. 개별 원문 확인 없이 투자 판단에 사용하지 마세요.</span></div>
+    <div class="notice" role="note"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v5m0 3h.01M10.3 3.9 2.7 17.2A2 2 0 0 0 4.4 20h15.2a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>연구용 대시보드입니다.</strong> KRX 백테스트는 비공개 저장소의 과거 실제 데이터를 사용합니다. 현재 계산 가능한 전략은 EMA50/200과 별도 E 조건뿐이며, 실제 매매 주문은 실행하지 않습니다. 미국 하원 PTR은 공식 원문을 자동 파싱한 제한된 최근 신고 목록이며 실시간·전체 의원 자료가 아닙니다. 개별 원문 확인 없이 투자 판단에 사용하지 마세요.</span></div>
     <section class="card krx-panel" data-krx-panel aria-labelledby="krx-private-heading">
       <div class="card-head"><div class="head-left"><span class="step">KRX</span><div><h2 id="krx-private-heading">KRX 일별 데이터</h2><p class="card-sub">사용자 관리 비공개 저장소 · 시장별 실제 기준일</p></div></div><span class="micro-badge">읽기 전용 표시</span></div>
       <p class="krx-intro">GitHub fine-grained PAT로 비공개 저장소 <code>moodblanc/krx-strategy-private-data</code>의 <code>data/latest.json</code>을 브라우저에서 직접 읽습니다. KOSPI·KOSDAQ 날짜는 서로 다를 수 있어 각각 따로 표시합니다. 출처: 한국거래소 통계정보. 유효하지 않은 시세 행은 제외됩니다.</p>
@@ -83,7 +86,7 @@
     <section class="overview" aria-label="현재 백테스트 설정 요약">
       <div class="stat"><div class="stat-top"><span class="stat-label">대상 시장</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 20V8l8-4 8 4v12M8 20v-5h8v5M8 10h.01M12 10h.01M16 10h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="stat-value" id="statUniverse">KRX 전체</div><div class="stat-foot">KOSPI + KOSDAQ</div></div>
       <div class="stat"><div class="stat-top"><span class="stat-label">시가총액 하한</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.7"/><path d="M14.7 9.2c-.4-.8-1.3-1.3-2.6-1.3-1.4 0-2.3.6-2.3 1.6 0 2.7 5 .8 5 3.5 0 1.1-1 1.8-2.7 1.8-1.2 0-2.2-.4-2.8-1.2M12 6.4v11.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></span></div><div class="stat-value"><span id="statCap">2,000</span><small style="font-size:11px;color:#9aadc1;font-weight:500"> 억원</small></div><div class="stat-foot">설정한 최소 시가총액</div></div>
-      <div class="stat"><div class="stat-top"><span class="stat-label">일평균 거래대금</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 17.5 8.3 13l3.1 2.5L20 6.5M15.5 6.5H20v4.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="stat-value"><span id="statTurnover">10</span><small style="font-size:11px;color:#9aadc1;font-weight:500"> 억원</small></div><div class="stat-foot">20거래일 평균 기준</div></div>
+      <div class="stat"><div class="stat-top"><span class="stat-label" id="statTurnoverLabel">당일 거래대금 하한</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 17.5 8.3 13l3.1 2.5L20 6.5M15.5 6.5H20v4.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="stat-value"><span id="statTurnover">10</span><small style="font-size:11px;color:#9aadc1;font-weight:500"> 억원</small></div><div class="stat-foot" id="statTurnoverFoot">당일 거래대금 기준 (기본)</div></div>
       <div class="stat"><div class="stat-top"><span class="stat-label">최대 동시 보유</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.6"/><circle cx="16.5" cy="9" r="2.5" stroke="currentColor" stroke-width="1.6"/><path d="M3 19a5 5 0 0 1 10 0m1.5-4a4 4 0 0 1 6.5 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span></div><div class="stat-value"><span id="statHoldings">5</span><small style="font-size:11px;color:#9aadc1;font-weight:500"> 종목</small></div><div class="stat-foot">포지션 상한</div></div>
     </section>
     <section class="quadrants" aria-label="전략 설정과 결과 대시보드">
@@ -100,22 +103,27 @@
         <div class="filters-grid">
           <div class="field filter-field"><label for="universe">대상 시장</label><select class="control" id="universe"><option value="KRX 전체">KRX 전체</option><option value="KOSPI">KOSPI</option><option value="KOSDAQ">KOSDAQ</option></select></div>
           <div class="field filter-field"><label for="marketCap">시가총액 하한</label><div class="unit-wrap"><input class="control" id="marketCap" type="number" min="0" step="100" value="2000"><span class="unit">억원</span></div></div>
-          <div class="field filter-field"><label for="turnover">일평균 거래대금 하한 <em>20일</em></label><div class="unit-wrap"><input class="control" id="turnover" type="number" min="0" step="1" value="10"><span class="unit">억원</span></div></div>
+          <div class="field filter-field"><label for="turnover">거래대금 하한</label><div class="unit-wrap"><input class="control" id="turnover" type="number" min="0" step="1" value="10"><span class="unit">억원</span></div></div>
+          <div class="field filter-field"><label for="turnoverMode">거래대금 기준</label><select class="control" id="turnoverMode"><option value="daily" selected>당일 거래대금</option><option value="avg20">20거래일 평균</option></select></div>
           <div class="field filter-field"><label for="maxHoldings">최대 동시 보유</label><div class="unit-wrap"><input class="control" id="maxHoldings" type="number" min="1" max="5" step="1" value="5"><span class="unit">종목</span></div></div>
-          <div class="date-range"><div class="field filter-field"><label for="dateStart">백테스트 시작</label><input class="control" id="dateStart" type="date" value="2020-01-01"></div><span class="range-dash">→</span><div class="field filter-field"><label for="dateEnd">백테스트 종료</label><input class="control" id="dateEnd" type="date" value="2026-11-30"></div></div>
+          <div class="date-range"><div class="field filter-field"><label for="dateStart">백테스트 시작</label><input class="control" id="dateStart" type="date" min="2021-12-08" max="2026-12-04" value="2021-12-08"></div><span class="range-dash">→</span><div class="field filter-field"><label for="dateEnd">백테스트 종료</label><input class="control" id="dateEnd" type="date" min="2021-12-08" max="2026-12-04" value="2026-12-04"></div></div>
           <div class="filter-divider"></div>
-          <div class="field filter-field"><label for="capital">초기 투자금액</label><div class="unit-wrap"><input class="control" id="capital" type="number" min="100" step="100" value="1000"><span class="unit">만원</span></div></div>
-          <div class="field filter-field"><label for="costBps">수수료·슬리피지</label><div class="unit-wrap"><input class="control" id="costBps" type="number" min="0" step="1" value="30"><span class="unit">bp</span></div></div>
+          <div class="field filter-field"><label for="capital">초기 투자금액</label><div class="unit-wrap"><input class="control" id="capital" type="number" min="100" step="100" value="10000"><span class="unit">만원</span></div></div>
+          <div class="field filter-field"><label>거래비용 가정</label><div class="control" style="height:auto;min-height:36px;display:flex;align-items:center;font-size:9px;line-height:1.4">매수·매도 수수료 1.5bp · 슬리피지 10bp · 매도세 18bp</div></div>
           <div class="filter-divider"></div>
-          <div class="toggle-row" style="grid-column:1/-1"><div class="toggle-copy"><strong>비교지수 포함</strong><span>전체 KOSPI 종합지수를 맥락 지표로 표시</span></div><label class="toggle" aria-label="비교지수 포함"><input id="benchmark" type="checkbox" checked><span class="slider"></span></label></div>
+          <div class="toggle-row" style="grid-column:1/-1"><div class="toggle-copy"><strong>KOSPI 종합 맥락 지표</strong><span>초과수익 통과 기준이 아니라 비교용 가격지수입니다.</span></div><label class="toggle" aria-label="KOSPI 지수 그래프 표시"><input id="benchmark" type="checkbox" checked><span class="slider"></span></label></div>
         </div>
-        <div class="filter-footer"><small>연결 후 필터는 신호 계산 전에 적용됩니다.<br>20일 평균 거래대금은 EMA 전략의 당일 거래대금 조건과 별도입니다.</small><button class="btn small" type="button" id="validateBtn">설정 확인</button></div>
+        <div class="filter-footer"><small>EMA 기본은 당일 거래대금 10억원 이상입니다.<br>E는 별도 전략이며 시총 하한 5,000억원이 적용됩니다.</small><button class="btn small" type="button" id="validateBtn">설정 확인</button></div>
       </article>
       <article class="card" id="resultPanel">
-        <div class="card-head result-head"><div class="head-left"><span class="step">03</span><div><h2>백테스트 결과</h2><p class="card-sub">실제 성과를 부풀리지 않고 연동 상태를 표시합니다.</p></div></div><div class="result-actions"><span class="micro-badge" id="runStatus">미실행</span><button class="btn primary small run-btn" id="runBtn" type="button"><svg viewBox="0 0 24 24" fill="none"><path d="m8 5 11 7-11 7V5Z" fill="currentColor"/></svg>조건 요약 확인</button></div></div>
-        <div class="result-empty"><div class="result-state"><span class="state-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><span id="resultTitle">성과 계산 대기 중</span></div><p class="result-text" id="resultText">설정값은 조정할 수 있지만, KRX 패널은 별도의 일별 스냅샷 표시 전용이며 전략 계산에는 연결되지 않았습니다. 백테스트·투자 추천·성과지표 계산은 실행되지 않습니다. 이 버튼은 조건을 검증하고 요약만 생성합니다.</p><div class="result-tags" id="resultTags"><span class="result-tag">백테스트 미실행</span><span class="result-tag">추천 미제공</span><span class="result-tag">실거래 주문 없음</span></div></div>
-        <div class="metrics" aria-label="계산될 성과지표"><div class="metric"><div class="metric-label">연환산 수익률</div><div class="metric-value pending">엔진 연결 후</div></div><div class="metric"><div class="metric-label">최대 낙폭</div><div class="metric-value pending">엔진 연결 후</div></div><div class="metric"><div class="metric-label">승률</div><div class="metric-value pending">엔진 연결 후</div></div><div class="metric"><div class="metric-label">수익 종목 수</div><div class="metric-value pending">엔진 연결 후</div></div></div>
-        <div class="result-foot"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/><path d="M12 11v5m0-8h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>실제 계산 시에는 거래비용·상장폐지·결측 OHLC·생존편향과 벤치마크 기준을 함께 명시해야 합니다.</span></div>
+        <div class="card-head result-head"><div class="head-left"><span class="step">03</span><div><h2>백테스트 결과</h2><p class="card-sub">비공개 KRX 실데이터를 브라우저에서 계산합니다.</p></div></div><div class="result-actions"><span class="micro-badge" id="runStatus">대기 중</span><button class="btn primary small run-btn" id="runBtn" type="button"><svg viewBox="0 0 24 24" fill="none"><path d="m8 5 11 7-11 7V5Z" fill="currentColor"/></svg>실제 백테스트 실행</button></div></div>
+        <div class="backtest-auth"><label for="backtestToken">비공개 저장소 읽기 전용 GitHub PAT</label><input id="backtestToken" data-backtest-token type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="backtestTokenHelp"><small id="backtestTokenHelp">해당 비공개 저장소 1곳에 Contents: Read-only만 허용한 만료일 있는 토큰을 사용하세요. 저장·URL·콘솔에 기록하지 않으며 실행 직후 입력란을 지웁니다.</small></div>
+        <div class="result-empty"><div class="result-state"><span class="state-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><span id="resultTitle">실제 계산 대기 중</span></div><p class="result-text" id="resultText">계산 가능한 전략은 EMA50/200 + MOM50과 별도 E 조건입니다. 기간·시장·필터를 고르고 읽기 전용 토큰을 입력한 뒤 실행하세요. 실제 매수·매도 주문은 발생하지 않습니다.</p><div class="result-tags" id="resultTags"><span class="result-tag">비공개 과거 데이터</span><span class="result-tag">실거래 주문 없음</span><span class="result-tag">KOSPI 맥락 지표</span></div></div>
+        <p class="backtest-progress" id="backtestProgress" role="status" aria-live="polite"></p>
+        <div class="metrics" id="resultMetrics" aria-label="백테스트 성과지표"><div class="metric"><div class="metric-label">누적 순수익률</div><div class="metric-value" data-metric="netReturnPct">—</div></div><div class="metric"><div class="metric-label">연환산 수익률</div><div class="metric-value" data-metric="cagrPct">—</div></div><div class="metric"><div class="metric-label">최대 낙폭</div><div class="metric-value" data-metric="maxDrawdownPct">—</div></div><div class="metric"><div class="metric-label">왕복거래 승률</div><div class="metric-value" data-metric="winRatePct">—</div></div><div class="metric"><div class="metric-label">수익 종목 수</div><div class="metric-value" data-metric="profitableStockCount">—</div></div><div class="metric"><div class="metric-label">거래 종목 수</div><div class="metric-value" data-metric="tradedStockCount">—</div></div><div class="metric"><div class="metric-label">왕복거래</div><div class="metric-value" data-metric="closedRoundTrips">—</div></div><div class="metric"><div class="metric-label">총 거래비용</div><div class="metric-value" data-metric="totalCost">—</div></div><div class="metric"><div class="metric-label">KOSPI 가격수익률</div><div class="metric-value" data-metric="kospiPriceReturnPct">—</div></div><div class="metric"><div class="metric-label">종료 자산</div><div class="metric-value" data-metric="endingCapital">—</div></div></div>
+        <div class="chart-wrap" id="chartWrap" hidden><div class="chart-title"><span>포트폴리오 성장 추이</span><span class="chart-legend"><span><i class="legend-line"></i>전략</span><span><i class="legend-line benchmark"></i>KOSPI 종합</span></span></div><svg id="equityChart" viewBox="0 0 800 280" role="img" aria-label="전략 자산과 KOSPI 종합의 기간별 가격지수 비교"></svg></div>
+        <p class="data-quality" id="dataQuality">데이터 범위와 한계는 계산 완료 후 여기에 표시됩니다. KOSPI 종합은 배당을 포함하지 않는 가격지수입니다.</p>
+        <div class="result-foot"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/><path d="M12 11v5m0-8h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>상장폐지 종목이 충분히 포함되지 않아 생존편향이 남습니다. 조정 OHLC에는 현금배당 수익률이 포함되지 않습니다. 이 결과는 과거 시뮬레이션이며 매수·매도 권유가 아닙니다.</span></div>
       </article>
       <article class="card filing-card" id="filingPanel" aria-live="polite">
         <div class="card-head filing-head"><div class="head-left"><span class="step" style="border-color:#4a3d74;background:rgba(137,111,230,.12);color:#b4a6ff">04</span><div><h2>미국 하원 PTR 공개 신고</h2><p class="card-sub">U.S. House Clerk 원문 · 최근 제출 자료</p></div></div><span class="micro-badge" id="ptrCoverageBadge">부분 범위</span></div>
@@ -126,7 +134,7 @@
         <p class="ptr-footnote">House Clerk 공개 자료만 표시합니다. 공시는 지연될 수 있고 투자 권고·복제 거래 신호가 아닙니다. <a class="ptr-source-link" href="https://disclosures-clerk.house.gov/FinancialDisclosure" target="_blank" rel="noopener noreferrer">House Clerk 공시 포털</a></p>
       </article>
     </section>
-    <div class="bottom-note"><span>개인 연구용 UI 프로토타입 · 투자자문이나 매매 신호가 아닙니다.</span><span>설정 저장은 현재 브라우저의 로컬 저장소에만 기록됩니다.</span></div>
+    <div class="bottom-note"><span>개인 연구용 백테스트 · 투자자문이나 매매 신호가 아닙니다.</span><span>설정 저장은 현재 브라우저의 로컬 저장소에만 기록됩니다.</span></div>
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -138,7 +146,8 @@
       {id:'macd', title:'MACD 시그널', desc:'MACD·시그널 교차 기반'},
       {id:'donchian', title:'돈치안 브레이크아웃', desc:'최근 고점 돌파와 채널 청산'},
       {id:'efficiency', title:'Efficiency Ratio', desc:'추세 효율 임계값 + 방향 필터'},
-      {id:'atr', title:'ATR 추세 필터', desc:'ATR 변동성·트레일링 스톱'}
+      {id:'atr', title:'ATR 추세 필터', desc:'ATR 변동성·트레일링 스톱'},
+      {id:'strategyE', title:'Strategy E — E 조건', desc:'ER20 눌림·EMA20 청산 · 시총 ≥ 5,000억원'}
     ],
     mean: [
       {id:'rsibs', title:'RSI · IBS · 밴드', desc:'과매도와 일중 위치를 조합'},
@@ -165,7 +174,8 @@
   let toastTimer;
   const field = (label,id,value,unit='',opts={}) => `<div class="field"><label for="${id}">${label}${unit?`<em>${unit}</em>`:''}</label>${opts.options?`<select class="control" id="${id}">${opts.options.map(v=>`<option value="${v}" ${String(v)===String(value)?'selected':''}>${v}</option>`).join('')}</select>`:`<input class="control" id="${id}" type="number" min="${opts.min??1}" step="${opts.step??1}" value="${value}">`}</div>`;
   const hintByStrategy = {
-    ema:'기본 전략: EMA50이 EMA200을 상향 돌파하고 MOM50이 양수면 진입 후보, RSI14 > 70 또는 EMA 하향 교차면 청산 후보입니다. 기본 전략에는 당일 거래대금 10억 원 이상이 필요하며, 아래 20일 평균 필터와는 별개입니다. E 조건은 시총 5,000억 원 이상인 별도 전략입니다. 엔진은 미연결입니다.',
+    ema:'EMA50/200 상향 교차와 양의 MOM50에서 다음 거래일 시가 진입, RSI14 > 70 또는 EMA50/200 하향 교차에서 다음 거래일 시가 청산합니다. 기본은 시총 2,000억원 이상·당일 거래대금 10억원 이상·최대 5종목입니다. 20일 평균 거래대금 기준은 별도 선택할 수 있습니다.',
+    strategyE:'EMA 전략과 분리된 후보입니다. ER20 눌림·EMA20 돌파 조건을 사용하고, 시총 하한 5,000억원과 20일 평균 거래대금 10억원이 기준입니다. 청산·ATR 스톱을 포함한 고정 규칙으로 계산합니다.',
     macd:'가격 데이터 빈도와 신호 시점(종가 확정 후/다음 거래일 체결)을 엔진에서 고정해야 재현 가능한 결과가 됩니다.',
     donchian:'진입 채널과 청산 채널을 분리해 과최적화 여부를 비교할 수 있게 설계했습니다.',
     efficiency:'효율비율은 추세의 방향이 아니라 잡음 대비 이동 효율을 나타내는 필터 예시입니다.',
@@ -182,8 +192,8 @@
   };
   function showToast(msg){toast.textContent=msg;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),3200)}
   function renderChoices(){
-    choices.innerHTML = catalog[state.category].map(s=>`<button type="button" class="strategy-option ${state.strategy===s.id?'selected':''}" data-strategy="${s.id}" aria-pressed="${state.strategy===s.id}"><span class="option-title">${s.title}</span><span class="option-desc">${s.desc}</span></button>`).join('');
-    choices.querySelectorAll('[data-strategy]').forEach(b=>b.addEventListener('click',()=>{state.strategy=b.dataset.strategy;renderChoices();renderForm()}));
+    choices.innerHTML = catalog[state.category].map(s=>`<button type="button" class="strategy-option ${state.strategy===s.id?'selected':''}" data-strategy="${s.id}" aria-pressed="${state.strategy===s.id}"><span class="option-title">${s.title}</span><span class="option-desc">${s.desc}${['ema','strategyE'].includes(s.id)?'':' · 미지원: 설정 미리보기만'}</span></button>`).join('');
+    choices.querySelectorAll('[data-strategy]').forEach(b=>b.addEventListener('click',()=>{state.strategy=b.dataset.strategy;renderChoices();renderForm();updateStats()}));
     document.getElementById('strategyBadge').textContent=categoryNames[state.category];
   }
   function renderForm(){
@@ -192,6 +202,7 @@
     document.getElementById('strategyHint').textContent=hintByStrategy[id]||'';
     const forms={
       ema:`<div class="param-grid">${field('빠른 EMA','emaFast',50,'일', {options:[5,10,20,30,50]})}${field('느린 EMA','emaSlow',200,'일',{options:[20,50,100,150,200]})}${field('청산 규칙','emaExit','RSI14 > 70 또는 EMA 하향 교차','',{options:['RSI14 > 70 또는 EMA 하향 교차']})}</div>`,
+      strategyE:`<div class="form-hint">E 조건 고정 규칙: 이전 20일 고점 돌파, 최근 EMA20 눌림, ER20 ≥ 0.4와 추세 필터로 진입 후보 선정. 다음 거래일 시가 진입, 종가 EMA20 하향 이탈은 다음 거래일 시가 청산, 초기 스톱은 2.5 × ATR14입니다. 시총 하한 5,000억원이며 EMA 전략과 합산하지 않습니다.</div>`,
       macd:`<div class="param-grid">${field('빠른 길이','macdFast',12,'일')}${field('느린 길이','macdSlow',26,'일')}${field('시그널 길이','macdSignal',9,'일')}${field('신호 기준','macdMode','교차','',{options:['교차','0선 돌파']})}</div>`,
       donchian:`<div class="param-grid">${field('진입 채널','donEntry',20,'일')}${field('청산 채널','donExit',10,'일')}${field('ATR 완충','donAtr',0.5,'배',{step:.1,min:0})}</div>`,
       efficiency:`<div class="param-grid">${field('ER 계산 기간','erWindow',20,'일')}${field('최소 효율비율','erThreshold',0.3,'0~1',{step:.05,min:0})}${field('방향 EMA','erEma',50,'일')}</div>`,
@@ -213,25 +224,25 @@
       document.getElementById('addRule').onclick=()=>{const row=document.createElement('div');row.className='rule-row';row.innerHTML='<select class="control" aria-label="지표"><option>RSI(14)</option><option>EMA(20)</option><option>MACD</option><option>Donchian High</option><option>ATR Stop</option><option>거래대금 평균</option></select><span class="rule-op">이하</span><select class="control" aria-label="비교 대상"><option>기준값</option><option>EMA(50)</option><option>종가</option><option>최근 저점</option></select><button type="button" class="rule-remove" aria-label="규칙 삭제">×</button>';document.getElementById('customRules').insertBefore(row,document.getElementById('addRule'));bindRemove()};
     }
   }
-  document.querySelectorAll('.cat-tab').forEach(b=>b.addEventListener('click',()=>{state.category=b.dataset.category;state.strategy=catalog[state.category][0].id;document.querySelectorAll('.cat-tab').forEach(t=>{const active=t===b;t.classList.toggle('active',active);t.setAttribute('aria-selected',String(active))});renderChoices();renderForm()}));
+  document.querySelectorAll('.cat-tab').forEach(b=>b.addEventListener('click',()=>{state.category=b.dataset.category;state.strategy=catalog[state.category][0].id;document.querySelectorAll('.cat-tab').forEach(t=>{const active=t===b;t.classList.toggle('active',active);t.setAttribute('aria-selected',String(active))});renderChoices();renderForm();updateStats()}));
   function numVal(id){const v=Number(document.getElementById(id).value);return Number.isFinite(v)?v:0}
-  function updateStats(){document.getElementById('statUniverse').textContent=document.getElementById('universe').value;document.getElementById('statCap').textContent=numVal('marketCap').toLocaleString('ko-KR');document.getElementById('statTurnover').textContent=numVal('turnover').toLocaleString('ko-KR');document.getElementById('statHoldings').textContent=numVal('maxHoldings').toLocaleString('ko-KR')}
+  function updateStats(){const mode=document.getElementById('turnoverMode').value;const eSelected=document.querySelector('.strategy-option.selected')?.dataset.strategy==='strategyE';document.getElementById('statUniverse').textContent=document.getElementById('universe').value;document.getElementById('statCap').textContent=Math.max(numVal('marketCap'),eSelected?5000:0).toLocaleString('ko-KR');document.getElementById('statTurnover').textContent=numVal('turnover').toLocaleString('ko-KR');document.getElementById('statHoldings').textContent=numVal('maxHoldings').toLocaleString('ko-KR');document.getElementById('statTurnoverLabel').textContent=mode==='avg20'?'20일 평균 거래대금 하한':'당일 거래대금 하한';document.getElementById('statTurnoverFoot').textContent=mode==='avg20'?'20거래일 평균 기준':'당일 거래대금 기준 (기본)'}
   ['universe','marketCap','turnover','maxHoldings'].forEach(id=>document.getElementById(id).addEventListener('input',updateStats));
+  document.getElementById('turnoverMode').addEventListener('change',updateStats);
   function configSummary(){
     const start=document.getElementById('dateStart').value;const end=document.getElementById('dateEnd').value;
     if(!start||!end||start>end)return {error:'종료일은 시작일보다 빠를 수 없습니다. 기간을 확인해 주세요.'};
-    if(numVal('marketCap')<0||numVal('turnover')<0||(numVal('maxHoldings')<1||numVal('maxHoldings')>5))return {error:'시총·거래대금은 0 이상, 동시 보유는 1~5종목으로 설정해 주세요.'};
-    return {start,end,universe:document.getElementById('universe').value,cap:numVal('marketCap'),turnover:numVal('turnover'),holdings:numVal('maxHoldings'),capital:numVal('capital'),cost:numVal('costBps'),benchmark:document.getElementById('benchmark').checked};
+    if(start<'2021-12-08'||end>'2026-12-04')return {error:'검증된 백테스트 기간은 2021-12-08~2026-12-04입니다.'};
+    if(numVal('marketCap')<0||numVal('turnover')<0||numVal('capital')<=0||(numVal('maxHoldings')<1||numVal('maxHoldings')>5))return {error:'시총·거래대금은 0 이상, 초기 자금은 양수, 동시 보유는 1~5종목으로 설정해 주세요.'};
+    return {start,end,universe:document.getElementById('universe').value,cap:numVal('marketCap'),turnover:numVal('turnover'),turnoverMode:document.getElementById('turnoverMode').value,holdings:numVal('maxHoldings'),capital:numVal('capital'),strategy:document.querySelector('.strategy-option.selected')?.dataset.strategy||'ema',benchmark:document.getElementById('benchmark').checked};
   }
   function summarize(){const s=configSummary();if(s.error){showToast(s.error);return null}return s}
-  function refreshResult(){const s=summarize();if(!s)return;const fmt=d=>d.replaceAll('-','.');document.getElementById('resultTitle').textContent='설정 요약 준비됨 · 성과는 미계산';document.getElementById('resultText').textContent=`${names[state.strategy]} 전략으로 ${fmt(s.start)}부터 ${fmt(s.end)}까지 ${s.universe}를 대상으로 설정했습니다. KRX 패널은 일별 스냅샷 표시 전용이며 이 전략에 사용하지 않습니다. 백테스트·투자 추천·성과지표 계산은 실행되지 않고 설정 요약만 표시합니다.`;document.getElementById('resultTags').innerHTML=`<span class="result-tag">${fmt(s.start)} — ${fmt(s.end)}</span><span class="result-tag">시총 ≥ ${s.cap.toLocaleString('ko-KR')}억원</span><span class="result-tag">거래대금 ≥ ${s.turnover.toLocaleString('ko-KR')}억원</span><span class="result-tag">최대 ${s.holdings}종목</span><span class="result-tag">${s.benchmark?'KOSPI 비교 포함':'비교지수 제외'}</span>`;document.getElementById('runStatus').textContent='설정 확인됨';document.getElementById('runStatus').classList.add('green');showToast('조건 요약만 생성했습니다. 백테스트·투자 추천은 실행되지 않습니다.')}
-  document.getElementById('runBtn').addEventListener('click',refreshResult);
-  document.getElementById('validateBtn').addEventListener('click',()=>{if(summarize())showToast('입력한 조건을 확인했습니다. 성과 수치는 아직 계산되지 않습니다.')});
+  document.getElementById('validateBtn').addEventListener('click',()=>{if(summarize())showToast('백테스트 설정을 확인했습니다.')});
   const storageKey='quant-studio-prototype-v1';
-  function persist(){const ids=['universe','marketCap','turnover','maxHoldings','dateStart','dateEnd','capital','costBps'];const values=Object.fromEntries(ids.map(id=>[id,document.getElementById(id).value]));values.benchmark=document.getElementById('benchmark').checked;values.category=state.category;values.strategy=state.strategy;try{localStorage.setItem(storageKey,JSON.stringify(values));showToast('현재 브라우저에 설정을 저장했습니다.')}catch(e){showToast('브라우저 저장을 사용할 수 없습니다.')}}
+  function persist(){const ids=['universe','marketCap','turnover','turnoverMode','maxHoldings','dateStart','dateEnd','capital'];const values=Object.fromEntries(ids.map(id=>[id,document.getElementById(id).value]));values.benchmark=document.getElementById('benchmark').checked;values.category=state.category;values.strategy=state.strategy;try{localStorage.setItem(storageKey,JSON.stringify(values));showToast('현재 브라우저에 설정을 저장했습니다.')}catch(e){showToast('브라우저 저장을 사용할 수 없습니다.')}}
   document.getElementById('saveBtn').addEventListener('click',persist);
   document.getElementById('resetBtn').addEventListener('click',()=>{try{localStorage.removeItem(storageKey)}catch(e){}location.reload()});
-  try{const saved=JSON.parse(localStorage.getItem(storageKey)||'null');if(saved){for(const id of ['universe','marketCap','turnover','maxHoldings','dateStart','dateEnd','capital','costBps'])if(saved[id]!==undefined)document.getElementById(id).value=saved[id];if(saved.benchmark!==undefined)document.getElementById('benchmark').checked=saved.benchmark;if(catalog[saved.category]&&catalog[saved.category].some(x=>x.id===saved.strategy)){state.category=saved.category;state.strategy=saved.strategy;document.querySelectorAll('.cat-tab').forEach(t=>{const active=t.dataset.category===state.category;t.classList.toggle('active',active);t.setAttribute('aria-selected',String(active))})}}}catch(e){}
+  try{const saved=JSON.parse(localStorage.getItem(storageKey)||'null');if(saved){for(const id of ['universe','marketCap','turnover','turnoverMode','maxHoldings','dateStart','dateEnd','capital'])if(saved[id]!==undefined)document.getElementById(id).value=saved[id];if(saved.benchmark!==undefined)document.getElementById('benchmark').checked=saved.benchmark;if(catalog[saved.category]&&catalog[saved.category].some(x=>x.id===saved.strategy)){state.category=saved.category;state.strategy=saved.strategy;document.querySelectorAll('.cat-tab').forEach(t=>{const active=t.dataset.category===state.category;t.classList.toggle('active',active);t.setAttribute('aria-selected',String(active))})}}}catch(e){}
   document.querySelectorAll('[data-scroll]').forEach(b=>b.addEventListener('click',()=>document.querySelector(b.dataset.scroll)?.scrollIntoView({behavior:'smooth',block:'start'})));
   renderChoices();renderForm();updateStats();
 })();
@@ -277,6 +288,7 @@
     import { mountKrxPrivateDataPanel } from './krx-private-data.js';
     mountKrxPrivateDataPanel(document.querySelector('[data-krx-panel]'));
   </script>
+  <script type="module" src="./backtest-ui.js"></script>
 
 </body>
 </html>

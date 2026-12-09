@@ -294,7 +294,7 @@ export function mountKrxPrivateDataPanel(root, options = {}) {
           view.limit.textContent = `표시 한도: ${MAX_RENDERED_ROWS}건. 전체 ${data.count}건 중 앞의 ${MAX_RENDERED_ROWS}건만 표시합니다.`;
         }
       }
-      setStatus(status, 'KRX 일별 데이터 로드 완료 · 시장별 기준일을 각각 표시합니다. 백테스트를 수행하지 않았습니다.', 'success');
+      setStatus(status, 'KRX 일별 스냅샷 로드 완료 · 시장별 기준일을 각각 표시합니다. 백테스트는 별도 결과 패널에서 실행합니다.', 'success');
     } catch (error) {
       if (requestGeneration !== generation) return;
       clearView();

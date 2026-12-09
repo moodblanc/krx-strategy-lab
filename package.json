@@ -1,0 +1,9 @@
+{
+  "name": "krx-strategy-lab-pages",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "test:python": "python3 -m unittest -v test_us_dashboard test_krx_static_integration"
+  }
+}
