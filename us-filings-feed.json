@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-10T14:09:22+00:00",
+  "generated_at": "2026-12-11T13:59:07+00:00",
   "source": "U.S. House Clerk public financial disclosure index and PTR PDFs",
   "source_url": "https://disclosures-clerk.house.gov/FinancialDisclosure",
   "coverage": {
@@ -8,7 +8,7 @@
     "scope": "House PTR reports filed in the recent lookback window, capped by the configured report limit",
     "complete_for_all_members": false,
     "real_time": false,
-    "last_index_checked_at": "2026-12-10T14:09:22+00:00",
+    "last_index_checked_at": "2026-12-11T13:59:07+00:00",
     "latest_filing_date": "2026-12-08",
     "reports_scanned": 20,
     "report_limit": 20,
