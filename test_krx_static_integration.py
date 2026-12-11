@@ -10,15 +10,33 @@ class KrxPagesIntegrationTests(unittest.TestCase):
         cls.html = (ROOT / "index.html").read_text(encoding="utf-8")
         cls.client = (ROOT / "krx-private-data.js").read_text(encoding="utf-8")
         cls.css = (ROOT / "krx-panel.css").read_text(encoding="utf-8")
+        cls.ui = (ROOT / "backtest-ui.js").read_text(encoding="utf-8")
+        cls.engine = (ROOT / "backtest-engine.js").read_text(encoding="utf-8")
 
-    def test_panel_loads_only_the_fixed_private_latest_snapshot(self):
+    def test_panel_loads_the_fixed_snapshot_through_the_worker(self):
         self.assertIn("moodblanc/krx-strategy-private-data", self.client)
         self.assertIn("data/latest.json", self.client)
         self.assertIn('value="data/latest.json"', self.html)
-        self.assertIn("Authorization: `Bearer ${token.trim()}`", self.client)
-        self.assertIn("cache: 'no-store'", self.client)
-        self.assertIn("credentials: 'omit'", self.client)
+        self.assertIn("fetchWorkerFile", self.client)
+        worker_client = (ROOT / "worker-client.js").read_text(encoding="utf-8")
+        self.assertIn("https://krx-worker-password-prototype.dydgml5522.workers.dev", worker_client)
+        self.assertIn("cache: 'no-store'", worker_client)
+        self.assertIn("credentials: 'omit'", worker_client)
+        self.assertIn("headers.Authorization = `Bearer ${sessionToken}`", worker_client)
+        self.assertNotIn("credentials: 'include'", worker_client)
+        self.assertNotIn("api.github.com", self.client + (ROOT / "krx-backtest-data.js").read_text(encoding="utf-8"))
+        self.assertNotIn("Authorization:", (ROOT / "worker-client.js").read_text(encoding="utf-8"))
         self.assertNotIn("krx_open_api", self.html + self.client)
+
+    def test_session_bearer_is_memory_only_and_forwarded_only_to_the_backtest_worker(self):
+        worker_client = (ROOT / "worker-client.js").read_text(encoding="utf-8")
+        backtest_worker = (ROOT / "backtest-worker.js").read_text(encoding="utf-8")
+        self.assertIn("let sessionToken = null", worker_client)
+        self.assertIn("getWorkerSessionToken()", self.ui)
+        self.assertIn("sessionToken });", self.ui)
+        self.assertIn("setWorkerSessionToken(event.data.sessionToken)", backtest_worker)
+        self.assertIn("clearWorkerSessionToken()", backtest_worker)
+        self.assertNotRegex(worker_client + self.ui + backtest_worker, r"localStorage|sessionStorage|document\.cookie")
 
     def test_market_dates_are_displayed_separately_without_a_public_krx_feed(self):
         for market in ("KOSPI", "KOSDAQ"):
@@ -30,10 +48,11 @@ class KrxPagesIntegrationTests(unittest.TestCase):
         self.assertNotIn("krx", (ROOT / "us-filings-feed.json").read_text(encoding="utf-8").lower())
 
     def test_token_warning_and_real_backtest_controls_are_visible(self):
-        self.assertIn("공개 코드가 악성 코드로 변경되면", self.html)
-        self.assertIn("Contents: Read-only", self.html)
+        self.assertIn("GitHub PAT와 KRX API 키는 Worker의 비밀값", self.html)
+        self.assertIn("data-worker-password", self.html)
+        self.assertNotIn("data-backtest-token", self.html)
+        self.assertNotIn("data-krx-token", self.html)
         self.assertIn("실제 백테스트 실행", self.html)
-        self.assertIn('data-backtest-token', self.html)
         self.assertIn('backtest-ui.js', self.html)
         self.assertIn('2021-12-08', self.html)
         self.assertIn('2026-12-04', self.html)

@@ -68,20 +68,22 @@
     <div class="notice" role="note"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v5m0 3h.01M10.3 3.9 2.7 17.2A2 2 0 0 0 4.4 20h15.2a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>연구용 대시보드입니다.</strong> KRX 백테스트는 비공개 저장소의 과거 실제 데이터를 사용합니다. 실제 계산 전략은 EMA50/200, 별도 E 조건, 모멘텀의 4개 카드(12-1·Top-N·듀얼·저변동성)입니다. 모든 신호는 종가 확정 후 다음 거래일 시가에 체결하며 실제 매매 주문은 실행하지 않습니다. 미국 하원 PTR은 공식 원문을 자동 파싱한 제한된 최근 신고 목록이며 실시간·전체 의원 자료가 아닙니다. 개별 원문 확인 없이 투자 판단에 사용하지 마세요.</span></div>
     <section class="card krx-panel" data-krx-panel aria-labelledby="krx-private-heading">
       <div class="card-head"><div class="head-left"><span class="step">KRX</span><div><h2 id="krx-private-heading">KRX 일별 데이터</h2><p class="card-sub">사용자 관리 비공개 저장소 · 시장별 실제 기준일</p></div></div><span class="micro-badge">읽기 전용 표시</span></div>
-      <p class="krx-intro">GitHub fine-grained PAT로 비공개 저장소 <code>moodblanc/krx-strategy-private-data</code>의 <code>data/latest.json</code>을 브라우저에서 직접 읽습니다. KOSPI·KOSDAQ 날짜는 서로 다를 수 있어 각각 따로 표시합니다. 출처: 한국거래소 통계정보. 유효하지 않은 시세 행은 제외됩니다.</p>
-      <div class="krx-security-warning" role="alert"><strong>보안 주의:</strong> 이 정적 페이지의 공개 코드가 악성 코드로 변경되면, 이 페이지에 입력한 PAT가 탈취될 수 있습니다. 토큰은 저장하지 않도록 설계했지만 공개 코드 자체를 신뢰 경계로 삼아야 합니다. 소스 변경을 확인한 뒤에만 입력하고, 해당 비공개 저장소 1곳의 <em>Contents: Read-only</em>만 허용하는 만료일 있는 fine-grained PAT를 사용하세요. 더 이상 필요 없으면 폐기하세요.</div>
-      <form class="krx-form" data-krx-form autocomplete="off">
-        <label for="krx-private-token">GitHub fine-grained PAT (해당 저장소 Contents 읽기 전용)</label>
-        <input id="krx-private-token" class="control" data-krx-token type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-        <input data-krx-path type="hidden" value="data/latest.json">
-        <div class="krx-actions"><button class="btn primary small" type="button" data-krx-load>최신 데이터 불러오기</button><button class="btn subtle small" type="button" data-krx-clear>연결 해제 · 지우기</button></div>
+      <p class="krx-intro">Cloudflare Worker가 로그인 후 비공개 저장소의 <code>data/latest.json</code>을 가져옵니다. KOSPI·KOSDAQ 날짜는 서로 다를 수 있어 각각 따로 표시합니다. 출처: 한국거래소 통계정보. 유효하지 않은 시세 행은 제외됩니다.</p>
+      <div class="krx-security-warning" role="note"><strong>보안:</strong> 이 페이지에는 Worker 비밀번호만 입력합니다. GitHub PAT와 KRX API 키는 Worker의 비밀값으로 유지됩니다. 비밀번호 입력란은 로그인 요청 직후 비워지고, 서명된 15분 세션 토큰은 브라우저 메모리에만 보관되며 새로고침하면 사라집니다.</div>
+      <form class="krx-form" data-worker-auth-form autocomplete="off">
+        <label for="worker-password">Worker 대시보드 비밀번호</label>
+        <input id="worker-password" class="control" data-worker-password type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
+        <div class="krx-actions"><button class="btn primary small" type="submit">Worker 로그인</button></div>
       </form>
+      <p class="krx-status" data-worker-auth-status role="status" aria-live="polite">Worker 로그인 상태를 확인하고 있습니다…</p>
+      <input data-krx-path type="hidden" value="data/latest.json">
+      <div class="krx-actions"><button class="btn primary small" type="button" data-krx-load disabled>최신 데이터 불러오기</button><button class="btn subtle small" type="button" data-krx-clear>표시 데이터 지우기</button></div>
       <p class="krx-status" data-krx-status role="status" aria-live="polite"></p>
       <div class="krx-markets">
         <section class="krx-market" data-krx-market-panel="KOSPI" aria-labelledby="krx-kospi-heading"><div class="krx-market-head"><h3 id="krx-kospi-heading">KOSPI</h3><span>실제 기준일 <strong data-krx-date="KOSPI">—</strong></span><span>종목 수 <strong data-krx-count="KOSPI">0</strong></span></div><p class="krx-limit" data-krx-limit="KOSPI" aria-live="polite"></p><div class="krx-table-wrap"><table><caption>KOSPI 일별 종목 데이터 · 행의 일자는 이 시장의 기준일</caption><thead><tr><th scope="col">일자</th><th scope="col">종목코드</th><th scope="col">종목명</th><th scope="col">시가</th><th scope="col">고가</th><th scope="col">저가</th><th scope="col">종가</th><th scope="col">거래량</th><th scope="col">거래대금(원)</th><th scope="col">시가총액(원)</th></tr></thead><tbody data-krx-rows="KOSPI"></tbody></table></div></section>
         <section class="krx-market" data-krx-market-panel="KOSDAQ" aria-labelledby="krx-kosdaq-heading"><div class="krx-market-head"><h3 id="krx-kosdaq-heading">KOSDAQ</h3><span>실제 기준일 <strong data-krx-date="KOSDAQ">—</strong></span><span>종목 수 <strong data-krx-count="KOSDAQ">0</strong></span></div><p class="krx-limit" data-krx-limit="KOSDAQ" aria-live="polite"></p><div class="krx-table-wrap"><table><caption>KOSDAQ 일별 종목 데이터 · 행의 일자는 이 시장의 기준일</caption><thead><tr><th scope="col">일자</th><th scope="col">종목코드</th><th scope="col">종목명</th><th scope="col">시가</th><th scope="col">고가</th><th scope="col">저가</th><th scope="col">종가</th><th scope="col">거래량</th><th scope="col">거래대금(원)</th><th scope="col">시가총액(원)</th></tr></thead><tbody data-krx-rows="KOSDAQ"></tbody></table></div></section>
       </div>
-      <small class="krx-footnote">토큰은 GitHub 요청 중 메모리에서만 사용하며 저장소·쿠키·URL·콘솔에 기록하지 않습니다. 이 화면은 HTTPS에서 GitHub API로 직접 요청하며 KRX API 키나 중계 서버를 사용하지 않습니다. 공개 데이터 피드는 제공하지 않습니다.</small>
+      <small class="krx-footnote">비공개 GitHub 토큰은 Worker에서만 사용하며 Pages 코드로 전달되지 않습니다. 표시된 표와 백테스트 기록은 비공개 저장소에서 인증된 Worker 응답으로만 불러옵니다. 공개 데이터 피드는 제공하지 않습니다.</small>
     </section>
     <section class="overview" aria-label="현재 백테스트 설정 요약">
       <div class="stat"><div class="stat-top"><span class="stat-label">대상 시장</span><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 20V8l8-4 8 4v12M8 20v-5h8v5M8 10h.01M12 10h.01M16 10h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="stat-value" id="statUniverse">KRX 전체</div><div class="stat-foot">KOSPI + KOSDAQ</div></div>
@@ -116,9 +118,9 @@
         <div class="filter-footer"><small>EMA 기본은 당일 거래대금 10억원 이상입니다.<br>E는 별도 전략이며 시총 하한 5,000억원이 적용됩니다.</small><button class="btn small" type="button" id="validateBtn">설정 확인</button></div>
       </article>
       <article class="card" id="resultPanel">
-        <div class="card-head result-head"><div class="head-left"><span class="step">03</span><div><h2>백테스트 결과</h2><p class="card-sub">비공개 KRX 실데이터를 브라우저에서 계산합니다.</p></div></div><div class="result-actions"><span class="micro-badge" id="runStatus">대기 중</span><button class="btn primary small run-btn" id="runBtn" type="button"><svg viewBox="0 0 24 24" fill="none"><path d="m8 5 11 7-11 7V5Z" fill="currentColor"/></svg>실제 백테스트 실행</button></div></div>
-        <div class="backtest-auth"><label for="backtestToken">비공개 저장소 읽기 전용 GitHub PAT</label><input id="backtestToken" data-backtest-token type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="backtestTokenHelp"><small id="backtestTokenHelp">해당 비공개 저장소 1곳에 Contents: Read-only만 허용한 만료일 있는 토큰을 사용하세요. 저장·URL·콘솔에 기록하지 않으며 실행 직후 입력란을 지웁니다.</small></div>
-        <div class="result-empty"><div class="result-state"><span class="state-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><span id="resultTitle">실제 계산 대기 중</span></div><p class="result-text" id="resultText">EMA50/200, 별도 E 조건, 그리고 12-1·상대 Top-N·절대+상대·저변동성 모멘텀을 실제 계산합니다. 기간·시장·필터를 고르고 읽기 전용 토큰을 입력한 뒤 실행하세요. 실제 매수·매도 주문은 발생하지 않습니다.</p><div class="result-tags" id="resultTags"><span class="result-tag">비공개 과거 데이터</span><span class="result-tag">실거래 주문 없음</span><span class="result-tag">KOSPI 맥락 지표</span></div></div>
+        <div class="card-head result-head"><div class="head-left"><span class="step">03</span><div><h2>백테스트 결과</h2><p class="card-sub">비공개 KRX 실데이터를 Worker에서 받아 브라우저에서 계산합니다.</p></div></div><div class="result-actions"><span class="micro-badge" id="runStatus">대기 중</span><button class="btn primary small run-btn" id="runBtn" type="button" disabled><svg viewBox="0 0 24 24" fill="none"><path d="m8 5 11 7-11 7V5Z" fill="currentColor"/></svg>실제 백테스트 실행</button></div></div>
+        <div class="backtest-auth"><small id="workerSessionHelp">위에서 Worker에 로그인하면 15분 세션으로 비공개 데이터를 불러옵니다. GitHub PAT는 브라우저에 오지 않으며, 서명 세션 토큰만 메모리에 두고 백테스트 Worker에 실행 중 잠시 전달합니다.</small></div>
+        <div class="result-empty"><div class="result-state"><span class="state-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><span id="resultTitle">실제 계산 대기 중</span></div><p class="result-text" id="resultText">EMA50/200, 별도 E 조건, 그리고 12-1·상대 Top-N·절대+상대·저변동성 모멘텀을 실제 계산합니다. 기간·시장·필터를 고르고 위에서 Worker 로그인한 뒤 실행하세요. 실제 매수·매도 주문은 발생하지 않습니다.</p><div class="result-tags" id="resultTags"><span class="result-tag">비공개 과거 데이터</span><span class="result-tag">실거래 주문 없음</span><span class="result-tag">KOSPI 맥락 지표</span></div></div>
         <p class="backtest-progress" id="backtestProgress" role="status" aria-live="polite"></p>
         <div class="metrics" id="resultMetrics" aria-label="백테스트 성과지표"><div class="metric"><div class="metric-label">누적 순수익률</div><div class="metric-value" data-metric="netReturnPct">—</div></div><div class="metric"><div class="metric-label">연환산 수익률</div><div class="metric-value" data-metric="cagrPct">—</div></div><div class="metric"><div class="metric-label">최대 낙폭</div><div class="metric-value" data-metric="maxDrawdownPct">—</div></div><div class="metric"><div class="metric-label">왕복거래 승률</div><div class="metric-value" data-metric="winRatePct">—</div></div><div class="metric"><div class="metric-label">수익 종목 수</div><div class="metric-value" data-metric="profitableStockCount">—</div></div><div class="metric"><div class="metric-label">거래 종목 수</div><div class="metric-value" data-metric="tradedStockCount">—</div></div><div class="metric"><div class="metric-label">왕복거래</div><div class="metric-value" data-metric="closedRoundTrips">—</div></div><div class="metric"><div class="metric-label">총 거래비용</div><div class="metric-value" data-metric="totalCost">—</div></div><div class="metric"><div class="metric-label">KOSPI 가격수익률</div><div class="metric-value" data-metric="kospiPriceReturnPct">—</div></div><div class="metric"><div class="metric-label">종료 자산</div><div class="metric-value" data-metric="endingCapital">—</div></div></div>
         <div class="chart-wrap" id="chartWrap" hidden><div class="chart-title"><span>포트폴리오 성장 추이</span><span class="chart-legend"><span><i class="legend-line"></i>전략</span><span><i class="legend-line benchmark"></i>KOSPI 종합</span></span></div><svg id="equityChart" viewBox="0 0 800 280" role="img" aria-label="전략 자산과 KOSPI 종합의 기간별 가격지수 비교"></svg></div>
@@ -286,8 +288,11 @@
   </script>
 
   <script type="module">
+    import { mountWorkerAuthPanel } from './worker-auth.js';
     import { mountKrxPrivateDataPanel } from './krx-private-data.js';
-    mountKrxPrivateDataPanel(document.querySelector('[data-krx-panel]'));
+    const krxPanel = document.querySelector('[data-krx-panel]');
+    mountWorkerAuthPanel(krxPanel);
+    mountKrxPrivateDataPanel(krxPanel);
   </script>
   <script type="module" src="./backtest-ui.js"></script>
 

@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { createHash, webcrypto } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { loadPrivateBacktestArchive } from '../krx-backtest-data.js';
+import { clearWorkerSessionToken, setWorkerSessionToken } from '../worker-client.js';
 
 if (!globalThis.crypto?.subtle) globalThis.crypto = webcrypto;
 
 const HISTORY_HEADER = 'date,ticker,market,open,high,low,close,turnover_krw,market_cap_krw';
 const BENCHMARK_HEADER = 'date,market,close';
+const SESSION_TOKEN = 'archive_fixture_session.signature';
 const sha256 = (buffer) => createHash('sha256').update(buffer).digest('hex');
 const arrayBuffer = (buffer) => buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
 
@@ -59,11 +61,20 @@ function installMockFetch(fixture, calls) {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {
     calls.push({ url: String(url), options });
-    if (String(url).endsWith('/contents/data/backtest/manifest.json')) {
-      return { ok: true, status: 200, async json() { return fixture.manifestEnvelope; } };
+    const path = JSON.parse(options.body || '{}').path;
+    if (String(url) !== 'https://krx-worker-password-prototype.dydgml5522.workers.dev/api/krx/file') {
+      return { ok: false, status: 404 };
     }
-    if (String(url).endsWith('/contents/data/backtest/benchmark.csv')) return responseForBuffer(fixture.benchmarkBuffer);
-    if (String(url).endsWith('/contents/data/backtest/history/2021.csv.gz')) return responseForBuffer(fixture.compressedHistory);
+    if (path === 'data/backtest/manifest.json') {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: (name) => name.toLowerCase() === 'content-type' ? 'application/json' : null },
+        async json() { return fixture.manifestEnvelope; }
+      };
+    }
+    if (path === 'data/backtest/benchmark.csv') return responseForBuffer(fixture.benchmarkBuffer);
+    if (path === 'data/backtest/history/2021.csv.gz') return responseForBuffer(fixture.compressedHistory);
     return { ok: false, status: 404, async json() { return {}; } };
   };
   return () => { globalThis.fetch = originalFetch; };
@@ -73,10 +84,10 @@ test('loads verified manifest, benchmark and gzip history with raw Accept and st
   const fixture = makeFixture();
   const calls = [];
   const restore = installMockFetch(fixture, calls);
+  setWorkerSessionToken(SESSION_TOKEN);
   try {
     const progress = [];
     const archive = await loadPrivateBacktestArchive({
-      token: 'test-read-only-token',
       end: '2021-01-05',
       onProgress: (event) => progress.push(event)
     });
@@ -91,13 +102,17 @@ test('loads verified manifest, benchmark and gzip history with raw Accept and st
     assert.ok(progress.some((item) => item.phase === 'history-ready' && item.rows === 2));
     assert.equal(calls.length, 3);
     for (const call of calls) {
-      assert.equal(call.options.headers.Authorization, 'Bearer test-read-only-token');
+      assert.equal(call.url, 'https://krx-worker-password-prototype.dydgml5522.workers.dev/api/krx/file');
       assert.equal(call.options.cache, 'no-store');
       assert.equal(call.options.credentials, 'omit');
+      assert.equal(call.options.mode, 'cors');
+      assert.equal(call.options.headers.Authorization, `Bearer ${SESSION_TOKEN}`);
+      assert.equal(call.options.headers['Content-Type'], 'application/json');
     }
     assert.equal(calls[1].options.headers.Accept, 'application/vnd.github.raw');
     assert.equal(calls[2].options.headers.Accept, 'application/vnd.github.raw');
   } finally {
+    clearWorkerSessionToken();
     restore();
   }
 });
@@ -106,26 +121,30 @@ test('rejects gzip archive when its manifest SHA-256 does not match', async () =
   const fixture = makeFixture({ badHash: true });
   const calls = [];
   const restore = installMockFetch(fixture, calls);
+  setWorkerSessionToken(SESSION_TOKEN);
   try {
-    const archive = await loadPrivateBacktestArchive({ token: 'test-token', end: '2021-01-05' });
+    const archive = await loadPrivateBacktestArchive({ end: '2021-01-05' });
     await assert.rejects(async () => {
       for await (const row of archive.rows) void row;
     }, (error) => error.code === 'integrity');
   } finally {
+    clearWorkerSessionToken();
     restore();
   }
 });
 
-test('does not include token values in safe loader errors', async () => {
+test('maps an unauthenticated Worker session to a safe error without exposing response details', async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: false, status: 401 });
+  globalThis.fetch = async () => ({ ok: false, status: 401, async text() { return 'sensitive body'; } });
+  setWorkerSessionToken(SESSION_TOKEN);
   try {
-    await assert.rejects(loadPrivateBacktestArchive({ token: 'secret-test-token' }), (error) => {
+    await assert.rejects(loadPrivateBacktestArchive(), (error) => {
       assert.equal(error.code, 'unauthorized');
-      assert.equal(error.message.includes('secret-test-token'), false);
+      assert.equal(error.message.includes('sensitive body'), false);
       return true;
     });
   } finally {
+    clearWorkerSessionToken();
     globalThis.fetch = originalFetch;
   }
 });

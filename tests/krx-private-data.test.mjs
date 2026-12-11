@@ -8,8 +8,10 @@ import {
   mountKrxPrivateDataPanel,
   krxPrivateDataConfig
 } from '../krx-private-data.js';
+import { clearWorkerSessionToken, setWorkerSessionToken } from '../worker-client.js';
 
 const toBase64 = (text) => Buffer.from(text, 'utf8').toString('base64');
+const SESSION_TOKEN = 'snapshot_fixture_session.signature';
 const okResponse = (payload) => ({
   ok: true,
   status: 200,
@@ -56,7 +58,7 @@ function fixturePayload() {
   };
 }
 
-test('fetches the default data/latest.json path with no-store and a bearer header, decoding Unicode UTF-8', async () => {
+test('fetches the default data/latest.json through a memory-only Worker bearer and decodes Unicode UTF-8', async () => {
   let calledUrl;
   let calledOptions;
   const client = createKrxDataClient(async (url, options) => {
@@ -64,17 +66,25 @@ test('fetches the default data/latest.json path with no-store and a bearer heade
     calledOptions = options;
     return okResponse(fixturePayload());
   });
-  const result = await client.fetchLatest({ token: 'ghp-example-only-in-test' });
+  setWorkerSessionToken(SESSION_TOKEN);
+  let result;
+  try {
+    result = await client.fetchLatest();
+  } finally {
+    clearWorkerSessionToken();
+  }
 
   assert.equal(krxPrivateDataConfig.repository, 'moodblanc/krx-strategy-private-data');
   assert.equal(krxPrivateDataConfig.defaultPath, 'data/latest.json');
-  assert.match(calledUrl, /^https:\/\/api\.github\.com\/repos\/moodblanc\/krx-strategy-private-data\/contents\/data\/latest\.json$/);
-  assert.equal(calledOptions.headers.Authorization, 'Bearer ghp-example-only-in-test');
+  assert.equal(calledUrl, 'https://krx-worker-password-prototype.dydgml5522.workers.dev/api/krx/file');
+  assert.equal(JSON.parse(calledOptions.body).path, 'data/latest.json');
+  assert.equal(calledOptions.headers.Authorization, `Bearer ${SESSION_TOKEN}`);
   assert.equal(calledOptions.headers.Accept, 'application/vnd.github+json');
   assert.equal(calledOptions.cache, 'no-store');
   assert.equal(calledOptions.credentials, 'omit');
+  assert.equal(calledOptions.mode, 'cors');
   assert.equal(calledOptions.redirect, 'error');
-  assert.equal(calledOptions.method, 'GET');
+  assert.equal(calledOptions.method, 'POST');
   assert.equal(result.markets.KOSPI.rows[0].cells[1], '삼성전자');
   assert.equal(result.markets.KOSPI.date, '2026-12-08');
   assert.equal(result.markets.KOSDAQ.date, '2026-12-07');
@@ -105,31 +115,29 @@ test('rejects incomplete market schemas, invalid dates, and records that conflic
   assert.throws(() => normalizeLatestSnapshot(conflictingDate), (error) => error.code === 'invalid-content');
 });
 
-test('rejects traversal paths and reports only generic GitHub failures', async () => {
+test('rejects traversal paths and reports only generic Worker failures', async () => {
   const client = createKrxDataClient(async () => ({
     ok: false,
     status: 404,
     async json() { throw new Error('private payload and token detail'); }
   }));
-  await assert.rejects(client.fetchLatest({ token: 'secret-token', path: '../private.json' }), (error) => {
+  await assert.rejects(client.fetchLatest({ path: '../private.json' }), (error) => {
     assert.ok(error instanceof KrxDataError);
     assert.equal(error.code, 'invalid-path');
     assert.equal(error.message, 'invalid-path');
     return true;
   });
-  await assert.rejects(client.fetchLatest({ token: 'secret-token' }), (error) => {
-    assert.equal(error.code, 'not-found-or-no-access');
+  await assert.rejects(client.fetchLatest(), (error) => {
+    assert.equal(error.code, 'http');
     assert.equal(error.message.includes('private payload'), false);
-    assert.equal(error.message.includes('secret-token'), false);
     return true;
   });
 });
 
 test('network errors never expose the original exception text', async () => {
   const client = createKrxDataClient(async () => { throw new Error('secret-token: upstream private body'); });
-  await assert.rejects(client.fetchLatest({ token: 'secret-token' }), (error) => {
+  await assert.rejects(client.fetchLatest(), (error) => {
     assert.equal(error.code, 'network');
-    assert.equal(error.message.includes('secret-token'), false);
     assert.equal(error.message.includes('private body'), false);
     return true;
   });
@@ -158,7 +166,7 @@ function makePanel() {
   const documentRef = { createElement: () => new FakeElement(documentRef) };
   const root = new FakeElement(documentRef);
   const selectors = [
-    '[data-krx-token]', '[data-krx-path]', '[data-krx-load]', '[data-krx-clear]', '[data-krx-status]',
+    '[data-krx-path]', '[data-krx-load]', '[data-krx-clear]', '[data-krx-status]',
     '[data-krx-date="KOSPI"]', '[data-krx-count="KOSPI"]', '[data-krx-limit="KOSPI"]', '[data-krx-rows="KOSPI"]',
     '[data-krx-date="KOSDAQ"]', '[data-krx-count="KOSDAQ"]', '[data-krx-limit="KOSDAQ"]', '[data-krx-rows="KOSDAQ"]'
   ];
@@ -169,32 +177,28 @@ function makePanel() {
   return { root, elements: root.lookup };
 }
 
-test('panel clears credentials, renders untrusted strings with textContent, and shows separate market dates', async () => {
+test('panel renders untrusted strings with textContent and shows separate market dates', async () => {
   const { root, elements } = makePanel();
-  const tokenInput = elements.get('[data-krx-token]');
   const status = elements.get('[data-krx-status]');
-  let receivedToken;
+  let receivedPath;
   const mounted = mountKrxPrivateDataPanel(root, {
     client: {
-      async fetchLatest({ token }) {
-        receivedToken = token;
+      async fetchLatest({ path }) {
+        receivedPath = path;
         const payload = fixturePayload();
         payload.markets.KOSPI.records[0].name = '<img src=x onerror=alert(1)>';
         return normalizeLatestSnapshot(payload);
       }
     }
   });
-  tokenInput.value = 'token-should-not-remain';
   await elements.get('[data-krx-load]').click();
 
-  assert.equal(receivedToken, 'token-should-not-remain');
-  assert.equal(tokenInput.value, '');
+  assert.equal(receivedPath, 'data/latest.json');
   assert.equal(elements.get('[data-krx-date="KOSPI"]').textContent, '2026-12-08');
   assert.equal(elements.get('[data-krx-date="KOSDAQ"]').textContent, '2026-12-07');
   assert.equal(elements.get('[data-krx-count="KOSPI"]').textContent, '1');
   assert.equal(elements.get('[data-krx-count="KOSDAQ"]').textContent, '1');
   assert.equal(elements.get('[data-krx-rows="KOSPI"]').children[0].children[2].textContent, '<img src=x onerror=alert(1)>');
-  assert.equal(status.textContent.includes('token-should-not-remain'), false);
   assert.equal(status.textContent.includes('백테스트는 별도 결과 패널에서 실행합니다'), true);
 
   elements.get('[data-krx-clear]').click();
@@ -202,8 +206,7 @@ test('panel clears credentials, renders untrusted strings with textContent, and 
   assert.equal(elements.get('[data-krx-date="KOSDAQ"]').textContent, '—');
   assert.equal(elements.get('[data-krx-count="KOSPI"]').textContent, '0');
   assert.equal(elements.get('[data-krx-rows="KOSPI"]').children.length, 0);
-  assert.equal(tokenInput.value, '');
-  assert.match(status.textContent, /연결 해제됨/);
+  assert.match(status.textContent, /표시 데이터를 지웠습니다/);
   mounted.destroy();
 });
 
@@ -215,7 +218,6 @@ test('panel displays at most 100 rows per market and clearly reports the full co
   payload.markets.KOSDAQ.records = Array.from({ length: 2 }, (_, index) =>
     record('KOSDAQ', '2026-12-07', String(index + 1).padStart(6, '0')));
   mountKrxPrivateDataPanel(root, { client: { async fetchLatest() { return normalizeLatestSnapshot(payload); } } });
-  elements.get('[data-krx-token]').value = 'mock-token';
   await elements.get('[data-krx-load]').click();
 
   assert.equal(elements.get('[data-krx-count="KOSPI"]').textContent, '101');
@@ -227,30 +229,34 @@ test('panel displays at most 100 rows per market and clearly reports the full co
   assert.equal(elements.get('[data-krx-limit="KOSDAQ"]').textContent, '');
 });
 
-test('failed panel request clears token and does not show confidential error payload', async () => {
+test('failed panel request does not show confidential error payload', async () => {
   const { root, elements } = makePanel();
-  const tokenInput = elements.get('[data-krx-token]');
   const status = elements.get('[data-krx-status]');
   mountKrxPrivateDataPanel(root, {
     client: { async fetchLatest() { throw new Error('token-value confidential response body'); } }
   });
-  tokenInput.value = 'token-value';
   await elements.get('[data-krx-load]').click();
-  assert.equal(tokenInput.value, '');
-  assert.equal(status.textContent.includes('token-value'), false);
   assert.equal(status.textContent.includes('confidential response body'), false);
   assert.equal(status.dataset.state, 'error');
 });
 
 test('static module and panel contain no persistence APIs, unsafe HTML insertion, or third-party resources', async () => {
   const moduleSource = await readFile(new URL('../krx-private-data.js', import.meta.url), 'utf8');
+  const workerClientSource = await readFile(new URL('../worker-client.js', import.meta.url), 'utf8');
+  const workerAuthSource = await readFile(new URL('../worker-auth.js', import.meta.url), 'utf8');
+  const backtestDataSource = await readFile(new URL('../krx-backtest-data.js', import.meta.url), 'utf8');
   const backtestUiSource = await readFile(new URL('../backtest-ui.js', import.meta.url), 'utf8');
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(moduleSource, /localStorage|sessionStorage|document\.cookie|console\./i);
   assert.doesNotMatch(moduleSource, /innerHTML|outerHTML/i);
+  assert.doesNotMatch(workerClientSource, /api\.github\.com|Authorization\s*:/i);
+  assert.doesNotMatch(workerAuthSource, /localStorage|sessionStorage|document\.cookie|console\.|innerHTML|outerHTML/i);
+  assert.match(workerAuthSource, /passwordInput\.value = ''/);
+  assert.doesNotMatch(backtestDataSource, /api\.github\.com|Authorization\s*:/i);
   assert.doesNotMatch(backtestUiSource, /localStorage|sessionStorage|document\.cookie|console\./i);
   assert.doesNotMatch(backtestUiSource, /innerHTML|outerHTML/i);
-  assert.match(backtestUiSource, /tokenInput\.value = ''/);
+  assert.doesNotMatch(html + moduleSource + backtestDataSource + backtestUiSource, /data-krx-token|data-backtest-token|backtestToken/);
+  assert.match(html, /data-worker-password/);
   assert.doesNotMatch(html, /<img\b|<link\b[^>]*href=["']https?:|<script\b[^>]*src=["']https?:/i);
   assert.match(html, /value="data\/latest\.json"/);
   assert.match(html, /실제 기준일/);

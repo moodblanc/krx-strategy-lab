@@ -1,6 +1,7 @@
+import { fetchWorkerFile, WorkerApiError, WORKER_ORIGIN } from './worker-client.js';
+
 const PRIVATE_REPOSITORY = 'moodblanc/krx-strategy-private-data';
-const API_ROOT = 'https://api.github.com';
-const API_VERSION = '2022-11-28';
+const WORKER_FILE_ENDPOINT = `${WORKER_ORIGIN}/api/krx/file`;
 const MANIFEST_PATH = 'data/backtest/manifest.json';
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const HISTORY_FIELDS = ['date', 'ticker', 'market', 'open', 'high', 'low', 'close', 'turnover_krw', 'market_cap_krw'];
@@ -18,12 +19,12 @@ function safeError(code) {
   return new BacktestDataError(code);
 }
 
-function contentsUrl(path) {
+function validatePath(path) {
   const parts = String(path || '').split('/');
   if (!parts.length || parts.some((part) => !part || part === '.' || part === '..')) {
     throw safeError('invalid-path');
   }
-  return `${API_ROOT}/repos/${PRIVATE_REPOSITORY}/contents/${parts.map(encodeURIComponent).join('/')}`;
+  return parts.join('/');
 }
 
 function decodeBase64Utf8(encoded) {
@@ -48,32 +49,16 @@ function decodeBase64Bytes(encoded) {
   }
 }
 
-async function checkedFetch(url, token, accept, signal) {
-  let response;
+async function checkedFetch(path, accept, signal) {
   try {
-    response = await fetch(url, {
-      method: 'GET', mode: 'cors', cache: 'no-store', redirect: 'error', credentials: 'omit', signal,
-      headers: {
-        Accept: accept,
-        Authorization: `Bearer ${token}`,
-        'X-GitHub-Api-Version': API_VERSION
-      }
-    });
-  } catch {
-    throw safeError(signal?.aborted ? 'aborted' : 'network');
+    return await fetchWorkerFile(validatePath(path), { accept, signal });
+  } catch (error) {
+    throw safeError(error instanceof WorkerApiError ? error.code : signal?.aborted ? 'aborted' : 'network');
   }
-  if (!response?.ok) {
-    const status = Number(response?.status) || 0;
-    if (status === 401) throw safeError('unauthorized');
-    if (status === 403 || status === 429) throw safeError('forbidden-or-rate-limited');
-    if (status === 404) throw safeError('not-found-or-no-access');
-    throw safeError('http');
-  }
-  return response;
 }
 
-async function fetchManifest(token, signal) {
-  const response = await checkedFetch(contentsUrl(MANIFEST_PATH), token, 'application/vnd.github+json', signal);
+async function fetchManifest(signal) {
+  const response = await checkedFetch(MANIFEST_PATH, 'application/vnd.github+json', signal);
   let envelope;
   try {
     envelope = await response.json();
@@ -125,8 +110,8 @@ async function sha256Hex(buffer) {
   }
 }
 
-async function fetchVerifiedFile(path, token, expectedBytes, expectedHash, signal, accept = 'application/vnd.github.raw') {
-  const response = await checkedFetch(contentsUrl(path), token, accept, signal);
+async function fetchVerifiedFile(path, expectedBytes, expectedHash, signal, accept = 'application/vnd.github.raw') {
+  const response = await checkedFetch(path, accept, signal);
   const buffer = await readRawResponse(response);
   if (Number.isFinite(expectedBytes) && buffer.byteLength !== expectedBytes) throw safeError('integrity');
   const digest = await sha256Hex(buffer);
@@ -213,15 +198,12 @@ function validateShardPath(year, shard) {
     && /^[a-f0-9]{64}$/i.test(shard.sha256 || '');
 }
 
-export async function loadPrivateBacktestArchive({ token, end = '2026-12-04', signal, onProgress = () => {} } = {}) {
-  if (typeof token !== 'string' || !token.trim()) throw safeError('missing-token');
-  const credential = token.trim();
-  const manifest = await fetchManifest(credential, signal);
+export async function loadPrivateBacktestArchive({ end = '2026-12-04', signal, onProgress = () => {} } = {}) {
+  const manifest = await fetchManifest(signal);
   if (end < manifest.history.first_date || end > manifest.history.last_date) throw safeError('outside-verified-range');
 
   const benchmarkBuffer = await fetchVerifiedFile(
     `data/backtest/${manifest.benchmark.path}`,
-    credential,
     manifest.benchmark.bytes,
     manifest.benchmark.sha256,
     signal,
@@ -245,7 +227,7 @@ export async function loadPrivateBacktestArchive({ token, end = '2026-12-04', si
       const shard = manifest.history.shards[year];
       onProgress({ phase: 'history-download', year, current: index + 1, total: years.length });
       const buffer = await fetchVerifiedFile(
-        `data/backtest/${shard.path}`, credential, shard.bytes, shard.sha256, signal
+        `data/backtest/${shard.path}`, shard.bytes, shard.sha256, signal
       );
       let count = 0;
       for await (const row of parseGzipCsv(buffer, signal)) {
@@ -267,6 +249,6 @@ export async function loadPrivateBacktestArchive({ token, end = '2026-12-04', si
 export const backtestDataConfig = Object.freeze({
   repository: PRIVATE_REPOSITORY,
   manifestPath: MANIFEST_PATH,
-  apiRoot: API_ROOT,
+  endpoint: WORKER_FILE_ENDPOINT,
   historyFields: HISTORY_FIELDS.slice()
 });

@@ -1,8 +1,9 @@
+import { getWorkerSessionToken } from './worker-client.js';
+
 const VERIFIED_START = '2021-12-08';
 const VERIFIED_END = '2026-12-04';
 const $ = (id) => document.getElementById(id);
 const runButton = $('runBtn');
-const tokenInput = $('backtestToken');
 const statusBadge = $('runStatus');
 const title = $('resultTitle');
 const body = $('resultText');
@@ -12,9 +13,9 @@ const chart = $('equityChart');
 const dataQuality = $('dataQuality');
 let activeWorker = null;
 let lastResult = null;
+let sessionAuthenticated = false;
 
 const ERROR_TEXT = {
-  'missing-token': '비공개 저장소를 읽을 수 있는 PAT를 입력해 주세요.',
   'invalid-period': '시작일과 종료일을 확인해 주세요. 최소 2거래일이 필요합니다.',
   'outside-verified-range': `검증된 기간은 ${VERIFIED_START}~${VERIFIED_END}입니다.`,
   'invalid-config': '자금·필터·보유 수 설정을 확인해 주세요.',
@@ -22,14 +23,14 @@ const ERROR_TEXT = {
   'invalid-data': '이력 또는 비교지수 데이터의 형식·정렬 검증에 실패했습니다.',
   integrity: '파일 크기·SHA-256·행 수 검증에 실패했습니다. 다시 시도해 주세요.',
   'unsupported-browser': '이 브라우저는 gzip 스트리밍 또는 SHA-256 검증을 지원하지 않습니다.',
-  unauthorized: 'GitHub 인증이 거부되었습니다. PAT 만료일과 저장소 접근 권한을 확인해 주세요.',
-  'forbidden-or-rate-limited': 'PAT 권한이 부족하거나 GitHub 요청 한도에 도달했습니다.',
-  'not-found-or-no-access': '아카이브 파일이 없거나 PAT에 비공개 저장소 읽기 권한이 없습니다.',
-  network: 'GitHub에 연결하지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요.',
+  unauthorized: 'Worker 로그인 세션이 없거나 만료되었습니다. 페이지 상단에서 다시 로그인해 주세요.',
+  forbidden: 'Worker가 대시보드 출처 또는 요청을 거부했습니다.',
+  'upstream-unavailable': 'Worker가 비공개 과거 데이터를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+  network: 'Worker에 연결하지 못했습니다. 네트워크와 로그인 상태를 확인해 주세요.',
   aborted: '요청이 취소되었습니다.',
   'invalid-content': 'manifest 또는 데이터 파일 형식이 올바르지 않습니다.',
   'invalid-path': 'manifest의 데이터 경로가 올바르지 않습니다.',
-  http: 'GitHub가 데이터 요청을 처리하지 못했습니다.',
+  http: 'Worker가 데이터 요청을 처리하지 못했습니다.',
   'worker-error': '백테스트 Worker에서 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.'
 };
 
@@ -190,8 +191,6 @@ function renderResult(result, config) {
 
 function buildConfig() {
   const strategyId = document.querySelector('.strategy-option.selected')?.dataset.strategy || 'ema';
-  const token = tokenInput.value.trim();
-  tokenInput.value = '';
   const strategyKinds = {
     ema: 'EMA_MOM', strategyE: 'E', mom126: 'MOM_12_1',
     topn: 'MOM_TOPN', dual: 'MOM_DUAL', lowvol: 'MOM_LOWVOL'
@@ -199,8 +198,6 @@ function buildConfig() {
   if (!strategyKinds[strategyId]) {
     throw new Error('unsupported-strategy');
   }
-  if (!token) throw new Error('missing-token');
-
   const start = $('dateStart').value;
   const end = $('dateEnd').value;
   const marketCapEok = Number($('marketCap').value);
@@ -260,7 +257,7 @@ function buildConfig() {
       lowVolHoldings: numberValue('lvHold'), rebalance: rebalance('lvRebalance')
     });
   }
-  return { token, config };
+  return config;
 }
 
 function showError(code) {
@@ -273,9 +270,9 @@ function showError(code) {
 
 function startBacktest() {
   if (activeWorker) return;
-  let request;
+  let config;
   try {
-    request = buildConfig();
+    config = buildConfig();
   } catch (error) {
     showError(error?.message === 'unsupported-strategy' ? 'unsupported-strategy' : error?.message);
     if (error?.message === 'unsupported-strategy') {
@@ -284,15 +281,20 @@ function startBacktest() {
     return;
   }
 
+  const sessionToken = getWorkerSessionToken();
+  if (!sessionAuthenticated || !sessionToken) {
+    showError('unauthorized');
+    runButton.disabled = true;
+    return;
+  }
+
   clearMetrics();
   title.textContent = '비공개 과거 데이터 로드 중';
-  body.textContent = 'GitHub에서 manifest·비교지수·연도별 압축 이력을 가져오고 크기와 SHA-256을 확인합니다. 토큰은 이 실행에만 사용됩니다.';
-  progressText.textContent = 'GitHub 데이터 연결 중…';
+  body.textContent = 'Worker에서 manifest·비교지수·연도별 압축 이력을 가져오고 크기와 SHA-256을 확인합니다. GitHub PAT는 브라우저에 전달되지 않으며, 15분 서명 세션 토큰만 백테스트 Worker 메모리에 임시 전달됩니다.';
+  progressText.textContent = 'Worker 데이터 연결 중…';
   setStatus('실행 중', true);
   runButton.disabled = true;
 
-  let token = request.token;
-  request.token = '';
   try {
     activeWorker = new Worker(new URL('./backtest-worker.js', import.meta.url), { type: 'module' });
   } catch {
@@ -322,46 +324,55 @@ function startBacktest() {
       return;
     }
     if (message.type === 'result') {
-      renderResult(message.result, request.config);
+      renderResult(message.result, config);
       progressText.textContent = '완료 · 거래비용과 데이터 품질 한계를 함께 표시했습니다.';
       setStatus('완료');
       worker.terminate();
       activeWorker = null;
-      runButton.disabled = false;
+      runButton.disabled = !sessionAuthenticated;
       return;
     }
     if (message.type === 'error') {
+      if (message.code === 'unauthorized') {
+        sessionAuthenticated = false;
+        if (typeof globalThis.dispatchEvent === 'function' && typeof globalThis.CustomEvent === 'function') {
+          globalThis.dispatchEvent(new CustomEvent('krx-worker-auth-change', { detail: { authenticated: false } }));
+        }
+      }
       showError(message.code);
       worker.terminate();
       activeWorker = null;
-      runButton.disabled = false;
+      runButton.disabled = !sessionAuthenticated;
     }
   });
   worker.addEventListener('error', () => {
     showError('worker-error');
     worker.terminate();
     activeWorker = null;
-    runButton.disabled = false;
+    runButton.disabled = !sessionAuthenticated;
   });
 
   try {
-    worker.postMessage({ type: 'run', token, config: request.config });
-    token = '';
+    worker.postMessage({ type: 'run', config, sessionToken });
   } catch {
-    token = '';
     showError('worker-error');
     worker.terminate();
     activeWorker = null;
-    runButton.disabled = false;
+    runButton.disabled = !sessionAuthenticated;
   }
 }
 
+sessionAuthenticated = document.querySelector('[data-krx-panel]')?.dataset?.workerAuthenticated === 'true';
+runButton.disabled = !sessionAuthenticated;
+globalThis.addEventListener?.('krx-worker-auth-change', (event) => {
+  sessionAuthenticated = event?.detail?.authenticated === true;
+  if (!activeWorker) runButton.disabled = !sessionAuthenticated;
+});
 runButton.addEventListener('click', startBacktest);
 $('benchmark').addEventListener('change', () => {
   if (lastResult) drawChart(lastResult, $('benchmark').checked);
 });
 globalThis.addEventListener('pagehide', () => {
-  tokenInput.value = '';
   if (activeWorker) activeWorker.terminate();
   activeWorker = null;
 });
