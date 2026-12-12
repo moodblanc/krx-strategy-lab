@@ -399,7 +399,7 @@ function renderOverlapCard(documentRef, item, currency) {
   return card;
 }
 
-function renderOverlapResults(documentRef, container, selection, selectedKeys, currency) {
+function renderOverlapResults(documentRef, container, selection, selectedKeys, currency, renderLimit = MAX_RENDERED_SIGNALS) {
   container.replaceChildren();
   const fragment = documentRef.createDocumentFragment();
   if (selection.missingKeys.length) {
@@ -433,7 +433,7 @@ function renderOverlapResults(documentRef, container, selection, selectedKeys, c
     addTextElement(documentRef, section, 'h3', 'overlap-group-title', `${group.title} · ${group.rows.length}개`);
     const list = documentRef.createElement('div');
     list.className = 'signal-list';
-    const remaining = Math.max(0, MAX_RENDERED_SIGNALS - rendered);
+    const remaining = Math.max(0, renderLimit - rendered);
     const rowsToRender = group.rows.slice(0, remaining);
     for (const item of rowsToRender) list.appendChild(renderOverlapCard(documentRef, item, currency));
     rendered += rowsToRender.length;
@@ -442,6 +442,11 @@ function renderOverlapResults(documentRef, container, selection, selectedKeys, c
   }
   if (rendered < selection.rows.length) {
     addTextElement(documentRef, fragment, 'p', 'help-text', `일치 종목 ${selection.rows.length}개 중 ${rendered}개를 표시합니다.`);
+    const loadMore = addTextElement(documentRef, fragment, 'button', 'button-secondary', `더 보기 · 남은 ${selection.rows.length - rendered}개`);
+    loadMore.type = 'button';
+    loadMore.addEventListener('click', () => renderOverlapResults(
+      documentRef, container, selection, selectedKeys, currency, renderLimit + MAX_RENDERED_SIGNALS
+    ));
   }
   container.appendChild(fragment);
   container.hidden = false;
