@@ -27,12 +27,15 @@
         <span id="auth-indicator" class="pill" data-state="neutral">로그아웃</span>
       </div>
       <form id="login-form" autocomplete="off">
+        <label for="username">아이디</label>
+        <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="32" value="owner" aria-describedby="username-help">
+        <p id="username-help" class="help-text">아이디는 이 화면에서 owner만 허용합니다. 서버 인증은 기존 Worker 대시보드 비밀번호로 진행됩니다.</p>
         <label for="password">대시보드 비밀번호</label>
         <div class="auth-controls">
           <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="1024" aria-describedby="password-help">
           <button id="login-button" type="submit">로그인</button>
         </div>
-        <p id="password-help" class="help-text">제출하면 이 입력란의 비밀번호는 지워지며, 이 페이지에 저장되지 않습니다.</p>
+        <p id="password-help" class="help-text">제출 즉시 비밀번호 입력란을 지우며, 이 페이지에는 저장하지 않습니다.</p>
       </form>
       <div class="action-row">
         <button id="refresh-button" class="button-secondary" type="button" disabled>데이터 새로고침</button>

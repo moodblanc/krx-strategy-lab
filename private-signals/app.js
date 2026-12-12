@@ -184,8 +184,9 @@ export function createPrivateSignalsClient(fetchImpl = globalThis.fetch) {
     let response;
     try {
       response = await postJson('/login', { password }, null, fetchImpl, signal);
-    } finally {
-      // The caller also clears its input immediately; this scope retains no password after the request settles.
+    } catch (error) {
+      if (error instanceof DashboardError && error.code === 'unauthorized') throw safeError('invalid-credentials');
+      throw error;
     }
     let payload;
     try { payload = await response.json(); } catch { throw safeError('invalid-response'); }
@@ -375,7 +376,8 @@ function displayStrategy(documentRef, key, count, stateElement, resultsElement, 
 function friendlyMessage(error) {
   const messages = {
     'invalid-password': '비밀번호는 UTF-8 기준 1,024바이트 이하여야 합니다.',
-    unauthorized: '세션이 없거나 만료되었습니다. 다시 로그인한 뒤 스냅샷을 새로고침하세요.',
+    unauthorized: '세션이 없거나 만료되었습니다. 다시 로그인하세요.',
+    'invalid-credentials': '로그인에 실패했습니다. 아이디는 owner이며 기존 Worker 대시보드 비밀번호를 확인해 주세요.',
     forbidden: '서버가 이 페이지의 출처 또는 요청을 거부했습니다.',
     'upstream-unavailable': '서버에서 비공개 파일을 읽지 못했습니다. 잠시 후 다시 시도하세요.',
     network: '서버에 연결할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요.',
@@ -389,6 +391,7 @@ function friendlyMessage(error) {
 export function mountDashboard(documentRef = globalThis.document, client = createPrivateSignalsClient()) {
   const $ = (id) => documentRef.getElementById(id);
   const form = $('login-form');
+  const usernameInput = $('username');
   const passwordInput = $('password');
   const loginButton = $('login-button');
   const refreshButton = $('refresh-button');
@@ -410,6 +413,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   let loadedSnapshot = null;
   let loadedCurrency = '';
   let loadedFreshness = false;
+  let loginPending = false;
 
   const syncAuth = () => {
     const authenticated = client.isAuthenticated();
@@ -417,7 +421,8 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     authIndicator.dataset.state = authenticated ? 'success' : 'neutral';
     refreshButton.disabled = !authenticated;
     signoutButton.disabled = !authenticated;
-    loginButton.disabled = authenticated;
+    loginButton.disabled = authenticated || loginPending;
+    usernameInput.disabled = authenticated;
     passwordInput.disabled = authenticated;
   };
 
@@ -491,19 +496,33 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
 
   const onSubmit = async (event) => {
     event.preventDefault();
+    if (loginPending) return;
+    loginPending = true;
+    const username = usernameInput.value.trim();
     let password = passwordInput.value;
     passwordInput.value = '';
     loginButton.disabled = true;
+    if (username !== 'owner') {
+      usernameInput.value = '';
+      setStatus(status, '아이디는 owner만 사용할 수 있습니다. 아이디와 비밀번호를 다시 입력해 주세요.', 'error');
+      loginPending = false;
+      loginButton.disabled = false;
+      return;
+    }
     setStatus(status, '로그인 중…', 'loading');
     const attempt = client.login(password);
     password = '';
     try {
       await attempt;
       syncAuth();
-      setStatus(status, '로그인했습니다. 데이터 새로고침을 눌러 현재 스냅샷을 요청하세요.', 'success');
+      setStatus(status, '로그인했습니다. 비공개 스냅샷을 자동으로 요청합니다.', 'success');
+      await refresh();
     } catch (error) {
+      usernameInput.value = '';
+      passwordInput.value = '';
       setStatus(status, friendlyMessage(error), 'error');
     } finally {
+      loginPending = false;
       passwordInput.value = '';
       loginButton.disabled = client.isAuthenticated();
     }
