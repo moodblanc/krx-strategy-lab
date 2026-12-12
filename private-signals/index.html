@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://krx-worker-password-prototype.dydgml5522.workers.dev; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light">
+  <title>비공개 시그널</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main class="page-shell">
+    <header class="page-header">
+      <p class="eyebrow">비공개 대시보드</p>
+      <h1>미국 시그널</h1>
+      <p class="intro">인증된 데이터 서비스에서 요청할 때만 시그널을 불러옵니다. 이 공개 페이지에는 시장 스냅샷이 포함되어 있지 않습니다.</p>
+    </header>
+
+    <section class="panel auth-panel" aria-labelledby="auth-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">접근</p>
+          <h2 id="auth-heading">서버 세션</h2>
+        </div>
+        <span id="auth-indicator" class="pill" data-state="neutral">로그아웃</span>
+      </div>
+      <form id="login-form" autocomplete="off">
+        <label for="password">대시보드 비밀번호</label>
+        <div class="auth-controls">
+          <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="1024" aria-describedby="password-help">
+          <button id="login-button" type="submit">로그인</button>
+        </div>
+        <p id="password-help" class="help-text">제출하면 이 입력란의 비밀번호는 지워지며, 이 페이지에 저장되지 않습니다.</p>
+      </form>
+      <div class="action-row">
+        <button id="refresh-button" class="button-secondary" type="button" disabled>데이터 새로고침</button>
+        <button id="signout-button" class="button-quiet" type="button" disabled>로그아웃 및 화면 지우기</button>
+      </div>
+      <p id="status" class="status" data-state="info" role="status" aria-live="polite">최신 비공개 스냅샷을 요청하려면 로그인하세요.</p>
+    </section>
+
+    <section class="status-grid" aria-label="데이터 검증 상태">
+      <article class="status-card">
+        <span class="card-label">미국 스냅샷</span>
+        <strong id="us-freshness" data-state="neutral">불러오지 않음</strong>
+        <span id="us-as-of" class="card-detail">제공된 스냅샷 날짜 없음</span>
+      </article>
+      <article class="status-card status-card-warning">
+        <span class="card-label">KRX 데이터 상태</span>
+        <strong data-state="warning">오래되었거나 이용 불가</strong>
+        <span class="card-detail">이 엔드포인트는 미국 데이터만 제공하며 KRX 스냅샷은 포함하지 않습니다.</span>
+      </article>
+      <article class="status-card status-card-warning">
+        <span class="card-label">KRX E 검증 상태</span>
+        <strong data-state="warning">검증 보류</strong>
+        <span class="card-detail">한국 KRX E 전략은 검증 보류 중이며, 정보 제공용일 뿐 실행 가능한 추천이 아닙니다.</span>
+      </article>
+    </section>
+
+    <div id="snapshot-meta" class="snapshot-meta" hidden>
+      <h2>스냅샷 기준</h2>
+      <p id="source-basis" class="basis-copy">출처 및 기준 메타데이터가 제공되지 않았습니다.</p>
+      <p class="help-text">현재 종목 목록으로 과거를 분석하므로 상장폐지 종목은 빠질 수 있으며, 과거 시가총액은 제공되지 않습니다.</p>
+      <p id="freshness-note" class="help-text"></p>
+    </div>
+
+    <div class="strategy-list">
+      <section class="panel strategy-panel" aria-labelledby="lowvol-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">전략</p>
+            <h2 id="lowvol-heading">미국 저변동성</h2>
+          </div>
+          <span id="lowvol-count" class="pill" data-state="neutral">불러오지 않음</span>
+        </div>
+        <p id="lowvol-state" class="strategy-state" role="status">비공개 스냅샷을 불러오지 않았습니다.</p>
+        <div id="lowvol-results" class="signal-list" hidden></div>
+      </section>
+
+      <section class="panel strategy-panel" aria-labelledby="e-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">전략</p>
+            <h2 id="e-heading">미국 E</h2>
+          </div>
+          <span class="pill" data-state="info">미국 전략 후보</span>
+        </div>
+        <p id="e-state" class="strategy-state" role="status">비공개 스냅샷을 불러오지 않았습니다.</p>
+        <p class="help-text">매도는 전체 시장 종가가 EMA20 아래일 때 발생하는 조건부 청산 신호입니다. 실제 계좌 보유 여부, ATR, 보유 기간은 반영하지 않으며, 해당 종목을 실제 보유 중인 경우에만 참고하세요.</p>
+        <p class="help-text">매수·목표 편입 신호를 우선 표시합니다. 아래에 보유 티커를 입력하면 해당 종목의 조건부 매도 신호도 표시합니다.</p>
+        <label for="held-tickers">매도 신호를 확인할 보유 티커 (선택)</label>
+        <input id="held-tickers" name="held-tickers" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="8192" aria-describedby="held-tickers-help">
+        <p id="held-tickers-help" class="help-text">여러 티커는 쉼표나 공백으로 구분하세요. 입력한 값은 저장되지 않으며 이 페이지에서 필터링할 때만 사용됩니다.</p>
+        <div id="e-results" class="signal-list" hidden></div>
+      </section>
+    </div>
+
+    <footer class="page-footer">
+      <p>인증된 요청을 완료한 경우에만 데이터가 표시됩니다. 오래되었거나 형식이 잘못된 스냅샷의 시그널은 표시하지 않습니다.</p>
+      <p>정보 제공용 화면이며, 주문은 실행되지 않습니다.</p>
+    </footer>
+  </main>
+</body>
+</html>
