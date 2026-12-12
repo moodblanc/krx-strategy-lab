@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <meta name="description" content="전략 신호의 공개 가능 여부와 데이터 검증 상태를 안내하는 연구용 상태 페이지">
+  <title>전략 신호 상태 — Quant Studio</title>
+  <style>
+    :root{color-scheme:dark;--bg:#07111f;--panel:#0d1a2a;--line:#24384f;--text:#edf4fb;--muted:#91a3b8;--soft:#6e849a;--mint:#56dfbd;--amber:#f4c56e;--red:#ff8996}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 560px at 78% -8%,rgba(38,80,117,.22),transparent 63%),var(--bg);color:var(--text);font:14px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR",sans-serif}a{color:#9ee8d5;text-underline-offset:3px}.shell{max-width:1000px;margin:0 auto;padding:24px clamp(16px,3vw,38px) 40px}.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:38px}.brand{display:flex;align-items:center;gap:11px;color:var(--text);text-decoration:none}.brand-mark{width:35px;height:35px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(145deg,#5fe4c2,#3198b9);color:#06151d;font-weight:900}.brand-name{font-size:12px;font-weight:850;letter-spacing:.13em}.brand-sub{display:block;font-size:9px;color:#7f94aa;letter-spacing:.12em}.back{border:1px solid #2a4058;background:#0d1a2a;border-radius:9px;padding:8px 11px;color:#b8c8d8;font-size:10px;font-weight:700;text-decoration:none}.eyebrow{font-size:10px;color:var(--mint);font-weight:800;letter-spacing:.16em;text-transform:uppercase;margin-bottom:8px}.hero h1{font-size:clamp(28px,4vw,40px);line-height:1.12;letter-spacing:-.045em;margin:0 0 10px}.hero p{max-width:750px;color:var(--muted);font-size:13px;margin:0}.alert{margin:21px 0 17px;border:1px solid rgba(230,178,82,.38);background:linear-gradient(100deg,rgba(181,128,43,.14),rgba(42,45,54,.08));border-radius:14px;padding:15px 16px;color:#d6c69f;font-size:12px;line-height:1.7}.alert strong{color:#f2d99e}.meta{color:var(--soft);font-size:10px;margin:0 0 13px}.grid{display:grid;gap:11px}.card{border:1px solid var(--line);border-radius:15px;background:linear-gradient(155deg,rgba(16,31,48,.98),rgba(11,24,39,.98));padding:16px}.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px}.card h2{font-size:14px;margin:0 0 4px}.card p{font-size:11px;color:#a7b7c7;line-height:1.65;margin:7px 0}.badge{flex:none;border:1px solid #665134;border-radius:20px;padding:4px 8px;color:#f1cd82;background:rgba(170,120,43,.11);font-size:9px;font-weight:800;white-space:nowrap}.badge.hold{border-color:#68424a;background:rgba(105,42,55,.14);color:#f0aeb6}.source{font-size:10px;color:#8ca3b8}.footer{border-top:1px solid #203247;margin-top:18px;padding-top:12px;color:#71869b;font-size:10px;line-height:1.65}.footer p{margin:5px 0}.footer strong{color:#aab9c8}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    @media(max-width:560px){.shell{padding:17px 13px 28px}.topbar{margin-bottom:28px}.back{font-size:9px;padding:7px 8px}.card{padding:13px}.card-head{display:block}.badge{display:inline-flex;margin-top:6px}.alert{font-size:11px;padding:12px}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="./index.html" aria-label="Quant Studio 홈으로">
+        <span class="brand-mark" aria-hidden="true">Q</span><span><span class="brand-name">QUANT STUDIO</span><span class="brand-sub">PERSONAL RESEARCH</span></span>
+      </a>
+      <a class="back" href="./index.html">대시보드로 돌아가기</a>
+    </header>
+    <section class="hero" aria-labelledby="page-title">
+      <div class="eyebrow">STRATEGY SIGNALS · PUBLIC STATUS</div>
+      <h1 id="page-title">전략 신호 공개 상태</h1>
+      <p>이 페이지는 어떤 신호도 표시하지 않습니다. 공급자 약관상 공개 권한과 최신 데이터 검증이 확인될 때까지 후보 종목·가격·매수/매도 신호를 공개하지 않습니다.</p>
+    </section>
+    <section class="alert" role="status" aria-live="polite">
+      <strong>현재 공개 신호 없음</strong><br>
+      미국 시장 자료는 공급자의 공개 표시 사전 동의가 확인되지 않았고, KRX 자료는 파생 신호의 제3자 공개 허용 범위를 확정하지 못했습니다. 두 시장의 실제 신호·가격·원천 데이터는 이 사이트에 전송하거나 게시하지 않습니다. 자동 주문은 없습니다.
+    </section>
+    <p class="meta">약관·상태 확인일: 2026-12-13 · 이 페이지는 공개 가능한 상태 안내만 제공합니다.</p>
+    <section class="grid" aria-label="전략별 공개 상태">
+      <article class="card">
+        <div class="card-head"><div><h2>미국 · MOM_LOWVOL</h2><p>252거래일 모멘텀 후보 중 저변동성 목표 편입 전략</p></div><span class="badge">공개 차단 · 사전 동의 미확인</span></div>
+        <p>Alpaca 약관은 콘텐츠를 다른 웹사이트에 공개 표시·게시·배포하는 것을 사전 서면 동의 없이 금지하고, 다른 사람이 이용하는 앱에 콘텐츠를 제공하려면 30일 전 서면 통지를 요구합니다. 허가가 확인될 때까지 신호와 시세를 공개하지 않습니다.</p>
+        <div class="source"><a href="https://files.alpaca.markets/disclosures/library/TermsAndConditions.pdf" target="_blank" rel="noopener noreferrer">Alpaca Terms and Conditions — Personal and Non-Commercial Usage / Content ↗</a></div>
+      </article>
+      <article class="card">
+        <div class="card-head"><div><h2>미국 · Strategy E</h2><p>ER20 눌림 · EMA 돌파 · ATR 보호 규칙</p></div><span class="badge">공개 차단 · 사전 동의 미확인</span></div>
+        <p>같은 Alpaca 데이터 약관이 적용됩니다. 공개 전용 권한이 확인되기 전에는 매수 후보, 가격, 조건 충족 근거를 표시하지 않습니다.</p>
+        <div class="source"><a href="https://files.alpaca.markets/disclosures/library/TermsAndConditions.pdf" target="_blank" rel="noopener noreferrer">Alpaca Terms and Conditions ↗</a></div>
+      </article>
+      <article class="card">
+        <div class="card-head"><div><h2>한국 · EMA50/200 + MOM50</h2><p>추세 교차 · 양의 모멘텀 조건</p></div><span class="badge">공개 보류 · 권한·최신성 미확정</span></div>
+        <p>KRX Open API 약관은 KRX 제공 데이터를 제3자에게 제공하지 못하도록 합니다. 약관은 KRX 자료를 사용한 페이지의 출처 표기도 요구하지만, 여기서 사용하는 파생 매매 신호가 제3자 제공 금지의 예외인지 명시적으로 확인되지 않아 공개하지 않습니다. 별도로 국내 자동 데이터 갱신은 403 오류로 최신 실데이터 검증이 완료되지 않았습니다.</p>
+        <div class="source"><a href="https://openapi.krx.co.kr/contents/OPP/INFO/OPPINFO005.jsp" target="_blank" rel="noopener noreferrer">KRX Open API 이용약관 — 제6조·제10조·제11조 ↗</a></div>
+      </article>
+      <article class="card">
+        <div class="card-head"><div><h2>한국 · KRX E-condition</h2><p>ER20 눌림 · EMA 돌파 전략</p></div><span class="badge hold">신호 검증 보류</span></div>
+        <p>Python 계산과 앱 엔진의 결과 일치 문제가 해결되지 않아 현재 신호를 검증하지 않았습니다. 권한과 계산 검증이 완료되기 전까지 후보 종목과 전략 결과를 공개하지 않습니다.</p>
+        <div class="source"><a href="https://openapi.krx.co.kr/contents/OPP/INFO/OPPINFO005.jsp" target="_blank" rel="noopener noreferrer">KRX Open API 이용약관 ↗</a></div>
+      </article>
+    </section>
+    <footer class="footer">
+      <p><strong>범위:</strong> 이 상태 페이지는 공개 시세 피드, 종목 후보, 가격, API 자격 증명, 비공개 원천 데이터, 기업 기본분석을 제공하지 않습니다.</p>
+      <p>표시 내용은 개인 연구용 상태 안내이며 투자자문이나 주문 지시가 아닙니다. 거래 판단과 주문은 사용자가 직접 합니다.</p>
+    </footer>
+  </main>
+</body>
+</html>
