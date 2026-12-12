@@ -14,6 +14,13 @@ const SOURCE_LABELS = {
   benchmark: '비교 지수', description: '설명'
 };
 const SIGNAL_ACTION_LABELS = { BUY: '매수', SELL: '매도', HOLD: '보유', TARGET: '목표' };
+export const US_STRATEGIES = Object.freeze([
+  Object.freeze({ key: 'us-lowvol', pipelineKey: 'US MOM_LOWVOL', kind: 'MOM_LOWVOL', label: '저변동성 모멘텀' }),
+  Object.freeze({ key: 'us-e', pipelineKey: 'US E', kind: 'E', label: '미국 E' }),
+  Object.freeze({ key: 'us-topn', pipelineKey: 'US MOM_TOPN', kind: 'MOM_TOPN', label: '상대 모멘텀 Top-N' }),
+  Object.freeze({ key: 'us-rsi14', pipelineKey: 'US RSI14_REVERSION', kind: 'RSI14_REVERSION', label: 'RSI14 평균회귀' }),
+  Object.freeze({ key: 'us-mom121', pipelineKey: 'US MOM_12_1', kind: 'MOM_12_1', label: '12-1 모멘텀' })
+]);
 
 export class DashboardError extends Error {
   constructor(code) {
@@ -83,13 +90,17 @@ export function normalizeSnapshot(payload) {
     throw safeError('invalid-content');
   }
   const strategies = {};
-  for (const [pipelineKey, key] of [['US MOM_LOWVOL', 'us-lowvol'], ['US E', 'us-e']]) {
+  for (const { pipelineKey, key, kind } of US_STRATEGIES) {
     const strategy = payload.strategies[pipelineKey];
     if (strategy === undefined || strategy === null) {
       strategies[key] = { state: 'missing', rows: [] };
       continue;
     }
     if (!isPlainObject(strategy)) {
+      strategies[key] = { state: 'invalid', rows: [] };
+      continue;
+    }
+    if (strategy.kind !== kind && (strategy.kind !== undefined || payload.schemaVersion === 2)) {
       strategies[key] = { state: 'invalid', rows: [] };
       continue;
     }
@@ -257,6 +268,53 @@ export function selectUSStrategyRows(rows, heldTickers) {
   };
 }
 
+const CANDIDATE_ACTIONS = new Set(['BUY', 'TARGET', 'HOLD']);
+const ACTION_PRIORITY = { BUY: 0, TARGET: 1, HOLD: 2 };
+
+function candidateRows(rows) {
+  return rows.filter((row) => CANDIDATE_ACTIONS.has(scalarText(row.action).toUpperCase()));
+}
+
+export function selectOverlapRows(strategySections, selectedKeys = []) {
+  const requested = new Set(selectedKeys);
+  if ([...requested].some((key) => !US_STRATEGIES.some((strategy) => strategy.key === key))) {
+    throw safeError('invalid-strategy-filter');
+  }
+  const selected = US_STRATEGIES.filter((strategy) => requested.has(strategy.key)).map((strategy) => strategy.key);
+  const missingKeys = US_STRATEGIES
+    .filter(({ key }) => !isPlainObject(strategySections?.[key]) || strategySections[key].state !== 'available')
+    .map(({ key }) => key);
+  if (missingKeys.length) return { rows: [], missingKeys };
+
+  const byTicker = new Map();
+  for (const strategy of US_STRATEGIES) {
+    for (const row of candidateRows(strategySections[strategy.key].rows)) {
+      const ticker = firstText(row, ['ticker', 'symbol', 'code']).toUpperCase();
+      if (!/^[A-Z0-9][A-Z0-9.\-^=]{0,14}$/.test(ticker)) continue;
+      let item = byTicker.get(ticker);
+      if (!item) {
+        item = { ticker, matches: {}, overlapCount: 0 };
+        byTicker.set(ticker, item);
+      }
+      item.matches[strategy.key] = row;
+    }
+  }
+
+  const rows = [...byTicker.values()].filter((item) => {
+    item.overlapCount = Object.keys(item.matches).length;
+    return selected.length
+      ? selected.every((key) => Object.hasOwn(item.matches, key))
+      : item.overlapCount >= 2;
+  });
+  const bestAction = (item) => Math.min(...US_STRATEGIES
+    .filter(({ key }) => item.matches[key])
+    .map(({ key }) => ACTION_PRIORITY[scalarText(item.matches[key].action).toUpperCase()] ?? 3));
+  rows.sort((left, right) => right.overlapCount - left.overlapCount
+    || bestAction(left) - bestAction(right)
+    || left.ticker.localeCompare(right.ticker));
+  return { rows, missingKeys: [] };
+}
+
 function listText(value) {
   if (!Array.isArray(value)) return scalarText(value);
   return value.slice(0, 12).map((item) => scalarText(item, 120)).filter(Boolean).join(' · ');
@@ -291,6 +349,8 @@ function renderSignals(documentRef, container, rows, currency, limit = MAX_RENDE
     const name = addTextElement(documentRef, top, 'span', 'signal-name', firstText(row, ['ticker', 'symbol', 'code', 'name']) || '종목 정보 없음');
     const action = addTextElement(documentRef, top, 'span', 'signal-action', signalActionLabel(firstText(row, ['action', 'signal', 'status'])));
     card.appendChild(top);
+    const strategyName = firstText(row, ['strategyName']);
+    if (strategyName) addTextElement(documentRef, card, 'p', 'signal-strategy', strategyName);
     // Keep all dynamic text on textContent; no remote content is parsed as markup.
     const details = [];
     const price = row.close ?? row.price;
@@ -307,6 +367,84 @@ function renderSignals(documentRef, container, rows, currency, limit = MAX_RENDE
     addTextElement(documentRef, fragment, 'p', 'help-text', `제공된 시그널 ${rows.length}개 중 ${displayedRows.length}개를 표시합니다.`);
   }
   container.appendChild(fragment);
+}
+
+function renderOverlapCard(documentRef, item, currency) {
+  const card = documentRef.createElement('article');
+  card.className = 'signal-card overlap-card';
+  const top = documentRef.createElement('div');
+  top.className = 'signal-top';
+  addTextElement(documentRef, top, 'span', 'signal-name', item.ticker);
+  addTextElement(documentRef, top, 'span', 'overlap-badge', `${item.overlapCount}/${US_STRATEGIES.length} 전략`);
+  card.appendChild(top);
+
+  const matching = US_STRATEGIES.filter(({ key }) => item.matches[key]);
+  const firstRow = item.matches[matching[0]?.key];
+  const details = [];
+  if (typeof firstRow?.close === 'number' && Number.isFinite(firstRow.close)) details.push(`${currency || 'USD'} ${firstRow.close}`);
+  addTextElement(documentRef, card, 'p', 'signal-detail', details.join(' · ') || '현재 종가가 제공되지 않았습니다.');
+
+  const chips = documentRef.createElement('div');
+  chips.className = 'overlap-chips';
+  for (const strategy of matching) {
+    const row = item.matches[strategy.key];
+    addTextElement(documentRef, chips, 'span', 'overlap-chip', `${strategy.label} · ${signalActionLabel(row.action)}`);
+  }
+  card.appendChild(chips);
+  for (const strategy of matching) {
+    const row = item.matches[strategy.key];
+    const explanation = [listText(row.reasons), firstText(row, ['timing', 'next_step'])].filter(Boolean).join(' · ');
+    if (explanation) addTextElement(documentRef, card, 'p', 'signal-basis', `${strategy.label}: ${explanation}`);
+  }
+  return card;
+}
+
+function renderOverlapResults(documentRef, container, selection, selectedKeys, currency) {
+  container.replaceChildren();
+  const fragment = documentRef.createDocumentFragment();
+  if (selection.missingKeys.length) {
+    const labels = selection.missingKeys.map((key) => US_STRATEGIES.find((strategy) => strategy.key === key)?.label || key);
+    addTextElement(documentRef, fragment, 'p', 'empty-state', `전략 데이터가 없거나 형식이 유효하지 않습니다: ${labels.join(' · ')}`);
+    container.appendChild(fragment);
+    container.hidden = false;
+    return;
+  }
+  if (!selection.rows.length) {
+    addTextElement(documentRef, fragment, 'p', 'empty-state', selectedKeys.length
+      ? '선택한 모든 전략에 공통으로 포함된 종목이 없습니다.'
+      : '현재 두 개 이상 전략에 공통으로 포함된 종목이 없습니다.');
+    container.appendChild(fragment);
+    container.hidden = false;
+    return;
+  }
+
+  let rendered = 0;
+  const groups = selectedKeys.length
+    ? [{ count: selectedKeys.length, rows: selection.rows, title: '선택한 전략 모두 해당' }]
+    : [5, 4, 3, 2].map((count) => ({
+      count,
+      rows: selection.rows.filter((item) => item.overlapCount === count),
+      title: `${count}개 전략 겹침`
+    }));
+  for (const group of groups) {
+    if (!group.rows.length) continue;
+    const section = documentRef.createElement('section');
+    section.className = 'overlap-group';
+    addTextElement(documentRef, section, 'h3', 'overlap-group-title', `${group.title} · ${group.rows.length}개`);
+    const list = documentRef.createElement('div');
+    list.className = 'signal-list';
+    const remaining = Math.max(0, MAX_RENDERED_SIGNALS - rendered);
+    const rowsToRender = group.rows.slice(0, remaining);
+    for (const item of rowsToRender) list.appendChild(renderOverlapCard(documentRef, item, currency));
+    rendered += rowsToRender.length;
+    if (rowsToRender.length) section.appendChild(list);
+    fragment.appendChild(section);
+  }
+  if (rendered < selection.rows.length) {
+    addTextElement(documentRef, fragment, 'p', 'help-text', `일치 종목 ${selection.rows.length}개 중 ${rendered}개를 표시합니다.`);
+  }
+  container.appendChild(fragment);
+  container.hidden = false;
 }
 
 function setStatus(element, message, state = 'info') {
@@ -326,51 +464,85 @@ function marketLocalDate(market, now = new Date()) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-function displayStrategy(documentRef, key, count, stateElement, resultsElement, snapshot, currency, isFresh, heldTickers = null) {
-  const signals = snapshot.strategies[key];
-  count.textContent = isFresh ? (signals.state === 'available' ? `${signals.rows.length}개 제공` : '누락') : '표시 안 함';
-  count.dataset.state = isFresh && signals.state === 'available' ? 'success' : (signals.state === 'invalid' || !isFresh ? 'warning' : 'neutral');
+function displayOverlap(documentRef, snapshot, currency, isFresh, strategyFilters, clearFilters, overlapCount, overlapState, overlapResults, strategyControls) {
+  overlapResults.replaceChildren();
+  overlapResults.hidden = true;
+  if (!isFresh) {
+    overlapCount.textContent = '표시 안 함';
+    overlapCount.dataset.state = 'warning';
+    strategyFilters.disabled = true;
+    clearFilters.disabled = true;
+    setStatus(overlapState, '미국 스냅샷이 오래되었거나 날짜가 유효하지 않아 시그널을 표시하지 않습니다.', 'error');
+    return;
+  }
+
+  for (const control of strategyControls) {
+    const section = snapshot.strategies[control.key];
+    if (section.state === 'available') {
+      const count = candidateRows(section.rows).length;
+      control.count.textContent = `${count} 후보`;
+      control.count.dataset.state = count ? 'success' : 'neutral';
+    } else {
+      control.count.textContent = section.state === 'missing' ? '누락' : '오류';
+      control.count.dataset.state = 'warning';
+    }
+  }
+  const selection = selectOverlapRows(snapshot.strategies, strategyControls.filter(({ input }) => input.checked).map(({ key }) => key));
+  if (selection.missingKeys.length) {
+    overlapCount.textContent = '전략 데이터 부족';
+    overlapCount.dataset.state = 'warning';
+    strategyFilters.disabled = true;
+    clearFilters.disabled = true;
+    setStatus(overlapState, '다섯 전략을 모두 검증하지 못해 겹침 결과를 숨깁니다.', 'error');
+    renderOverlapResults(documentRef, overlapResults, selection, [], currency);
+    return;
+  }
+
+  strategyFilters.disabled = false;
+  clearFilters.disabled = false;
+  overlapCount.textContent = `${selection.rows.length}개 종목`;
+  overlapCount.dataset.state = selection.rows.length ? 'success' : 'neutral';
+  const selected = strategyControls.filter(({ input }) => input.checked).map(({ key }) => key);
+  if (!selected.length) {
+    setStatus(overlapState, '전체 보기에서는 두 개 이상 전략에 공통으로 포함된 종목만 표시합니다.', 'info');
+  } else if (selected.length === 1) {
+    const label = US_STRATEGIES.find((strategy) => strategy.key === selected[0])?.label || selected[0];
+    setStatus(overlapState, `${label} 후보만 표시합니다.`, 'info');
+  } else {
+    setStatus(overlapState, `선택한 ${selected.length}개 전략 모두에 해당하는 종목만 표시합니다.`, 'info');
+  }
+  renderOverlapResults(documentRef, overlapResults, selection, selected, currency);
+}
+
+function displayConditionalSales(documentRef, snapshot, currency, isFresh, heldTickers, stateElement, resultsElement) {
   resultsElement.replaceChildren();
   resultsElement.hidden = true;
   if (!isFresh) {
-    setStatus(stateElement, '미국 스냅샷이 오래되었거나 날짜가 유효하지 않아 시그널을 표시하지 않습니다.', 'error');
+    setStatus(stateElement, '최신 미국 스냅샷을 불러온 뒤 확인할 수 있습니다.', 'warning');
     return;
   }
-  if (signals.state === 'missing') {
-    setStatus(stateElement, '제공된 스냅샷에 이 전략이 없습니다.', 'warning');
+  const tickers = new Set(String(heldTickers?.value || '').toUpperCase().split(/[\s,;]+/).filter(Boolean));
+  if (!tickers.size) {
+    setStatus(stateElement, '조건부 매도는 계좌 보유를 뜻하지 않습니다. 실제 보유 티커를 입력하면 일치하는 신호만 표시합니다.', 'info');
     return;
   }
-  if (signals.state === 'invalid') {
-    setStatus(stateElement, '이 전략 항목의 형식이 잘못되어 시그널을 표시하지 않습니다.', 'error');
-    return;
-  }
-  let rowsToRender = signals.rows;
-  let selection = null;
-  if (key === 'us-e') {
-    selection = selectUSStrategyRows(signals.rows, heldTickers?.value || '');
-    rowsToRender = [...selection.priorityRows, ...selection.sellRows];
-    const filterText = heldTickers?.value.trim() || '';
-    const sellSummary = selection.totalSellCount === 0 ? ''
-      : filterText
-        ? selection.sellRows.length
-          ? ` 입력한 보유 티커에 해당하는 조건부 매도 ${selection.sellRows.length}개를 표시합니다.`
-          : ' 입력한 보유 티커와 일치하는 조건부 매도 신호가 없습니다.'
-        : ` 조건부 매도 ${selection.totalSellCount}개는 보유 티커를 입력하면 해당 종목에 한해 표시됩니다.`;
-    setStatus(stateElement, signals.rows.length
-      ? `미국 전략 후보입니다. 매수·목표 편입을 우선 표시합니다.${sellSummary}`
-      : '미국 전략 후보입니다. 현재 시그널이 제공되지 않았습니다.', 'info');
-  } else {
-    setStatus(stateElement, signals.rows.length ? '스냅샷에서 현재 시그널을 제공했습니다.' : '스냅샷에 이 전략의 현재 시그널이 없습니다.', signals.rows.length ? 'success' : 'info');
-  }
-  if (rowsToRender.length) {
-    renderSignals(documentRef, resultsElement, rowsToRender, currency, key === 'us-e' ? null : MAX_RENDERED_SIGNALS);
-    if (selection?.omittedPriorityCount) {
-      addTextElement(documentRef, resultsElement, 'p', 'help-text', `나머지 우선순위 신호 ${selection.omittedPriorityCount}개는 표시 한도로 생략되었습니다. 조건부 매도 신호는 종목 수 제한 없이 표시합니다.`);
+  const sellRows = [];
+  for (const strategy of US_STRATEGIES) {
+    const section = snapshot.strategies[strategy.key];
+    if (section.state !== 'available') continue;
+    for (const row of section.rows) {
+      if (scalarText(row.action).toUpperCase() !== 'SELL') continue;
+      if (!tickers.has(firstText(row, ['ticker', 'symbol', 'code']).toUpperCase())) continue;
+      sellRows.push({ ...row, strategyName: strategy.label });
     }
-    resultsElement.hidden = false;
-  } else if (selection?.totalSellCount) {
-    setStatus(stateElement, `미국 전략 후보입니다. 매수·목표 편입 신호가 없으며, ${heldTickers?.value.trim() ? '입력한 보유 티커와 일치하는 조건부 매도 신호가 없습니다.' : `조건부 매도 ${selection.totalSellCount}개는 보유 티커를 입력하면 해당 종목에 한해 표시됩니다.`}`, 'info');
   }
+  if (!sellRows.length) {
+    setStatus(stateElement, '입력한 보유 티커와 일치하는 전략별 조건부 매도 신호가 없습니다.', 'info');
+    return;
+  }
+  setStatus(stateElement, `입력 티커와 일치하는 조건부 매도 ${sellRows.length}개를 표시합니다.`, 'success');
+  renderSignals(documentRef, resultsElement, sellRows, currency);
+  resultsElement.hidden = false;
 }
 
 function friendlyMessage(error) {
@@ -404,10 +576,14 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   const sourceBasis = $('source-basis');
   const freshnessNote = $('freshness-note');
   const heldTickers = $('held-tickers');
-  const strategies = [
-    { key: 'us-lowvol', count: $('lowvol-count'), state: $('lowvol-state'), results: $('lowvol-results') },
-    { key: 'us-e', count: $('e-count') || documentRef.createElement('span'), state: $('e-state'), results: $('e-results') }
-  ];
+  const strategyFilters = $('strategy-filters');
+  const clearFiltersButton = $('clear-filters');
+  const overlapCount = $('overlap-count');
+  const overlapState = $('overlap-state');
+  const overlapResults = $('overlap-results');
+  const conditionalSellState = $('conditional-sell-state');
+  const conditionalSellResults = $('conditional-sell-results');
+  const strategyControls = US_STRATEGIES.map(({ key }) => ({ key, input: $(`filter-${key}`), count: $(`count-${key}`) }));
   let requestSequence = 0;
   let activeController = null;
   let loadedSnapshot = null;
@@ -437,14 +613,26 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     snapshotMeta.hidden = true;
     sourceBasis.textContent = '출처 및 기준 메타데이터가 제공되지 않았습니다.';
     freshnessNote.textContent = '';
-    for (const strategy of strategies) {
-      strategy.count.textContent = '불러오지 않음';
-      strategy.count.dataset.state = 'neutral';
-      strategy.state.textContent = '비공개 스냅샷을 불러오지 않았습니다.';
-      strategy.state.dataset.state = 'info';
-      strategy.results.replaceChildren();
-      strategy.results.hidden = true;
+    overlapCount.textContent = '불러오지 않음';
+    overlapCount.dataset.state = 'neutral';
+    overlapState.textContent = '비공개 스냅샷을 불러오지 않았습니다.';
+    overlapState.dataset.state = 'info';
+    overlapResults.replaceChildren();
+    overlapResults.hidden = true;
+    strategyFilters.disabled = true;
+    clearFiltersButton.disabled = true;
+    conditionalSellState.textContent = '보유 티커를 입력하면 일치하는 전략의 조건부 매도 신호만 표시합니다.';
+    conditionalSellState.dataset.state = 'info';
+    conditionalSellResults.replaceChildren();
+    conditionalSellResults.hidden = true;
+    for (const control of strategyControls) {
+      control.count.textContent = '—';
+      control.count.dataset.state = 'neutral';
     }
+  };
+
+  const resetFilters = () => {
+    for (const control of strategyControls) control.input.checked = false;
   };
 
   const refresh = async () => {
@@ -476,8 +664,18 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
           ? `스냅샷 날짜 ${snapshot.as_of}이(가) 미국 시장 날짜(${marketLocalDate('US')})보다 미래이므로 시그널을 표시하지 않습니다.`
           : `스냅샷 날짜 ${snapshot.as_of}이(가) 미국 시장의 가장 최근 완료 세션 기준일(${assessment.expectedDate})보다 오래되어 시그널을 표시하지 않습니다.`;
       snapshotMeta.hidden = false;
-      for (const strategy of strategies) displayStrategy(documentRef, strategy.key, strategy.count, strategy.state, strategy.results, snapshot, currency, isFresh, heldTickers);
-      setStatus(status, isFresh ? '스냅샷을 불러왔습니다. 아래에서 기준일과 출처 정보를 확인하세요.' : '스냅샷이 오래되어 모든 시그널 행을 표시하지 않았습니다.', isFresh ? 'success' : 'error');
+      displayOverlap(documentRef, snapshot, currency, isFresh, strategyFilters, clearFiltersButton,
+        overlapCount, overlapState, overlapResults, strategyControls);
+      displayConditionalSales(documentRef, snapshot, currency, isFresh, heldTickers,
+        conditionalSellState, conditionalSellResults);
+      const missing = US_STRATEGIES.filter(({ key }) => snapshot.strategies[key].state !== 'available');
+      const missingLabels = missing.map(({ label }) => label);
+      setStatus(status, !isFresh
+        ? '스냅샷이 오래되어 모든 시그널 행을 표시하지 않았습니다.'
+        : missing.length
+          ? `스냅샷을 받았지만 전략 데이터가 부족해 겹침을 표시하지 않습니다: ${missingLabels.join(' · ')}`
+          : '스냅샷을 불러왔습니다. 아래에서 기준일과 출처 정보를 확인하세요.',
+      !isFresh ? 'error' : missing.length ? 'warning' : 'success');
     } catch (error) {
       if (sequence !== requestSequence) return;
       clearRenderedData();
@@ -533,6 +731,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     if (activeController) activeController.abort();
     activeController = null;
     client.clear();
+    resetFilters();
     clearRenderedData();
     syncAuth();
     setStatus(status, '로그아웃했으며 표시된 스냅샷을 지웠습니다.', 'info');
@@ -544,21 +743,31 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
       requestSequence += 1;
       if (activeController) activeController.abort();
       activeController = null;
+      resetFilters();
       clearRenderedData();
       setStatus(status, '서버 세션이 만료되었습니다. 비공개 데이터를 불러오려면 다시 로그인하세요.', 'error');
     }
   };
 
+  const onFilterChange = () => {
+    if (!loadedSnapshot) return;
+    displayOverlap(documentRef, loadedSnapshot, loadedCurrency, loadedFreshness, strategyFilters,
+      clearFiltersButton, overlapCount, overlapState, overlapResults, strategyControls);
+  };
+  const onClearFilters = () => {
+    resetFilters();
+    onFilterChange();
+  };
   const onHeldTickersInput = () => {
-    const strategy = strategies.find((item) => item.key === 'us-e');
-    if (strategy && loadedSnapshot && loadedFreshness) {
-      displayStrategy(documentRef, strategy.key, strategy.count, strategy.state, strategy.results, loadedSnapshot, loadedCurrency, loadedFreshness, heldTickers);
-    }
+    if (loadedSnapshot) displayConditionalSales(documentRef, loadedSnapshot, loadedCurrency,
+      loadedFreshness, heldTickers, conditionalSellState, conditionalSellResults);
   };
 
   form.addEventListener('submit', onSubmit);
   refreshButton.addEventListener('click', refresh);
   signoutButton.addEventListener('click', onSignOut);
+  clearFiltersButton.addEventListener('click', onClearFilters);
+  for (const control of strategyControls) control.input.addEventListener('change', onFilterChange);
   heldTickers?.addEventListener('input', onHeldTickersInput);
   globalThis.addEventListener?.('private-signals-auth-change', onAuthChange);
   globalThis.addEventListener?.('pagehide', () => {
@@ -566,10 +775,19 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     if (activeController) activeController.abort();
     activeController = null;
     client.clear();
+    resetFilters();
     clearRenderedData();
   }, { once: true });
   syncAuth();
-  return { refresh, signOut: onSignOut, destroy() { onSignOut(); form.removeEventListener('submit', onSubmit); refreshButton.removeEventListener('click', refresh); signoutButton.removeEventListener('click', onSignOut); heldTickers?.removeEventListener('input', onHeldTickersInput); } };
+  return { refresh, signOut: onSignOut, destroy() {
+    onSignOut();
+    form.removeEventListener('submit', onSubmit);
+    refreshButton.removeEventListener('click', refresh);
+    signoutButton.removeEventListener('click', onSignOut);
+    clearFiltersButton.removeEventListener('click', onClearFilters);
+    for (const control of strategyControls) control.input.removeEventListener('change', onFilterChange);
+    heldTickers?.removeEventListener('input', onHeldTickersInput);
+  } };
 }
 
 if (typeof document !== 'undefined' && document.getElementById('login-form')) mountDashboard();

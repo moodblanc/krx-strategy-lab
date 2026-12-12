@@ -69,36 +69,66 @@
       <p id="freshness-note" class="help-text"></p>
     </div>
 
-    <div class="strategy-list">
-      <section class="panel strategy-panel" aria-labelledby="lowvol-heading">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">전략</p>
-            <h2 id="lowvol-heading">미국 저변동성</h2>
-          </div>
-          <span id="lowvol-count" class="pill" data-state="neutral">불러오지 않음</span>
+    <section class="panel overlap-panel" aria-labelledby="overlap-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">다섯 전략의 현재 후보</p>
+          <h2 id="overlap-heading">전략 겹침</h2>
         </div>
-        <p id="lowvol-state" class="strategy-state" role="status">비공개 스냅샷을 불러오지 않았습니다.</p>
-        <div id="lowvol-results" class="signal-list" hidden></div>
-      </section>
+        <span id="overlap-count" class="pill" data-state="neutral">불러오지 않음</span>
+      </div>
+      <p id="overlap-state" class="strategy-state" role="status">비공개 스냅샷을 불러오지 않았습니다.</p>
+      <fieldset id="strategy-filters" class="strategy-filters" disabled>
+        <legend>전략 선택 · 선택한 전략 모두에 해당하는 종목만 표시</legend>
+        <div class="checkbox-grid">
+          <label class="filter-option" for="filter-us-lowvol">
+            <input id="filter-us-lowvol" type="checkbox" value="us-lowvol">
+            <span class="filter-label"><strong>미국 저변동성 모멘텀</strong><small>MOM_LOWVOL · OOS 순위 1</small></span>
+            <span id="count-us-lowvol" class="filter-count">—</span>
+          </label>
+          <label class="filter-option" for="filter-us-e">
+            <input id="filter-us-e" type="checkbox" value="us-e">
+            <span class="filter-label"><strong>미국 E</strong><small>E · OOS 순위 2</small></span>
+            <span id="count-us-e" class="filter-count">—</span>
+          </label>
+          <label class="filter-option" for="filter-us-topn">
+            <input id="filter-us-topn" type="checkbox" value="us-topn">
+            <span class="filter-label"><strong>상대 모멘텀 Top-N</strong><small>MOM_TOPN · OOS 순위 3</small></span>
+            <span id="count-us-topn" class="filter-count">—</span>
+          </label>
+          <label class="filter-option" for="filter-us-rsi14">
+            <input id="filter-us-rsi14" type="checkbox" value="us-rsi14">
+            <span class="filter-label"><strong>RSI14 평균회귀</strong><small>RSI14_REVERSION · OOS 순위 4</small></span>
+            <span id="count-us-rsi14" class="filter-count">—</span>
+          </label>
+          <label class="filter-option" for="filter-us-mom121">
+            <input id="filter-us-mom121" type="checkbox" value="us-mom121">
+            <span class="filter-label"><strong>12-1 모멘텀</strong><small>MOM_12_1 · OOS 순위 5</small></span>
+            <span id="count-us-mom121" class="filter-count">—</span>
+          </label>
+        </div>
+      </fieldset>
+      <div class="action-row">
+        <button id="clear-filters" class="button-secondary" type="button" disabled>선택 해제 · 전체 보기</button>
+      </div>
+      <p class="help-text">모두 선택 해제 시 두 개 이상 전략에 공통으로 잡힌 종목을 5·4·3·2개 겹침 순으로 봅니다. 매수·목표·보유 신호를 겹침에 포함하며, 조건부 매도는 아래에서 보유 티커로 확인합니다.</p>
+      <div id="overlap-results" class="overlap-results" hidden></div>
+    </section>
 
-      <section class="panel strategy-panel" aria-labelledby="e-heading">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">전략</p>
-            <h2 id="e-heading">미국 E</h2>
-          </div>
-          <span class="pill" data-state="info">미국 전략 후보</span>
+    <section class="panel sell-panel" aria-labelledby="sell-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">조건부 청산 신호</p>
+          <h2 id="sell-heading">보유 티커별 매도 확인</h2>
         </div>
-        <p id="e-state" class="strategy-state" role="status">비공개 스냅샷을 불러오지 않았습니다.</p>
-        <p class="help-text">매도는 전체 시장 종가가 EMA20 아래일 때 발생하는 조건부 청산 신호입니다. 실제 계좌 보유 여부, ATR, 보유 기간은 반영하지 않으며, 해당 종목을 실제 보유 중인 경우에만 참고하세요.</p>
-        <p class="help-text">매수·목표 편입 신호를 우선 표시합니다. 아래에 보유 티커를 입력하면 해당 종목의 조건부 매도 신호도 표시합니다.</p>
-        <label for="held-tickers">매도 신호를 확인할 보유 티커 (선택)</label>
-        <input id="held-tickers" name="held-tickers" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="8192" aria-describedby="held-tickers-help">
-        <p id="held-tickers-help" class="help-text">여러 티커는 쉼표나 공백으로 구분하세요. 입력한 값은 저장되지 않으며 이 페이지에서 필터링할 때만 사용됩니다.</p>
-        <div id="e-results" class="signal-list" hidden></div>
-      </section>
-    </div>
+      </div>
+      <p id="conditional-sell-state" class="strategy-state" role="status">보유 티커를 입력하면 일치하는 전략의 조건부 매도 신호만 표시합니다.</p>
+      <p class="help-text">매도 신호는 계좌 보유를 뜻하지 않으며 주문이 아닙니다. 실제 보유 중인 티커만 입력하세요.</p>
+      <label for="held-tickers">보유 티커 (선택)</label>
+      <input id="held-tickers" name="held-tickers" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="8192" aria-describedby="held-tickers-help">
+      <p id="held-tickers-help" class="help-text">여러 티커는 쉼표나 공백으로 구분합니다. 입력한 값은 저장하지 않고 이 화면에서만 필터링합니다.</p>
+      <div id="conditional-sell-results" class="signal-list" hidden></div>
+    </section>
 
     <footer class="page-footer">
       <p>인증된 요청을 완료한 경우에만 데이터가 표시됩니다. 오래되었거나 형식이 잘못된 스냅샷의 시그널은 표시하지 않습니다.</p>
