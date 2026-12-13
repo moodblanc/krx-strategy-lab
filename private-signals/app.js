@@ -2,6 +2,7 @@ import { assessMarketDataFreshness } from './freshness.js';
 
 export const WORKER_ORIGIN = 'https://krx-worker-password-prototype.dydgml5522.workers.dev';
 export const SNAPSHOT_PATH = 'data/private-signals/us.json';
+export const KR_SNAPSHOT_PATH = 'data/private-signals/kr.json';
 const SESSION_TTL_MS = 15 * 60 * 1000;
 const SESSION_TOKEN_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const MAX_ENVELOPE_CHARS = 4_500_000;
@@ -142,6 +143,36 @@ export function normalizeSnapshot(payload) {
   };
 }
 
+export function normalizeKoreanSnapshot(payload) {
+  const invalid = () => { throw safeError('invalid-content'); };
+  if (!isPlainObject(payload) || payload.schemaVersion !== 1 || payload.market !== 'KRX'
+      || payload.mode !== 'signals-only' || payload.tradingEnabled !== false || !isIsoDate(payload.asOfDate)
+      || !isPlainObject(payload.source) || !isPlainObject(payload.config) || !Array.isArray(payload.signals)
+      || Object.hasOwn(payload, 'strategies')) invalid();
+  const config = payload.config;
+  if (config.strategyId !== 'EMA_MOM' || config.universe !== 'KRX 전체'
+      || config.marketCapFloorKrw !== 200_000_000_000 || config.turnoverMode !== 'daily'
+      || config.minTurnoverKrw !== 1_000_000_000 || config.maxHoldings !== 5
+      || config.maxHoldingSessions !== 60 || config.entry?.emaFast !== 50 || config.entry?.emaSlow !== 200
+      || config.entry?.momentumWindow !== 50 || config.entry?.mom50GreaterThan !== 0
+      || config.exit?.rsi14GreaterThan !== 70 || config.exit?.emaCrossDown !== true) invalid();
+  const actions = new Set(['BUY', 'SELL', 'HOLD']);
+  const rows = payload.signals.map((row) => {
+    if (!isPlainObject(row) || typeof row.ticker !== 'string' || !/^[A-Za-z0-9]{6}$/.test(row.ticker)
+        || !['KOSPI', 'KOSDAQ'].includes(row.market) || !actions.has(row.action)
+        || row.date !== payload.asOfDate || !Number.isFinite(row.close) || row.close <= 0
+        || !Array.isArray(row.reasons) || row.reasons.some((reason) => typeof reason !== 'string')
+        || typeof row.timing !== 'string') invalid();
+    if (row.action !== 'SELL' && (!Number.isFinite(row.marketCapKrw) || row.marketCapKrw < config.marketCapFloorKrw
+        || !Number.isFinite(row.turnoverKrw) || row.turnoverKrw < config.minTurnoverKrw)) invalid();
+    for (const field of ['mom50Pct', 'rsi14', 'ema50', 'ema200', 'marketCapKrw', 'turnoverKrw']) {
+      if (row[field] !== null && row[field] !== undefined && !Number.isFinite(row[field])) invalid();
+    }
+    return { ...row, reasons: row.reasons.slice(0, 8) };
+  });
+  return { schema_version: 1, market: 'KRX', as_of: payload.asOfDate, source: payload.source, config, rows };
+}
+
 function isIsoDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
@@ -160,6 +191,10 @@ export function decodeFileEnvelope(envelope) {
     throw safeError('invalid-content');
   }
   return normalizeSnapshot(payload);
+}
+
+function decodeUsSnapshotResponse(payload) {
+  return isPlainObject(payload) && payload.type === 'file' ? decodeFileEnvelope(payload) : normalizeSnapshot(payload);
 }
 
 export function createPrivateSignalsClient(fetchImpl = globalThis.fetch) {
@@ -211,23 +246,25 @@ export function createPrivateSignalsClient(fetchImpl = globalThis.fetch) {
     globalThis.dispatchEvent?.(new CustomEvent('private-signals-auth-change', { detail: { authenticated: true } }));
   };
 
-  const fetchLatest = async ({ signal } = {}) => {
+  const fetchPath = async (path, normalize, signal) => {
     const activeToken = getToken();
     if (!activeToken) throw safeError('unauthorized');
     try {
-      const response = await postJson('/krx/file', { path: SNAPSHOT_PATH }, activeToken, fetchImpl, signal);
-      let envelope;
-      try { envelope = await response.json(); } catch { throw safeError('invalid-content'); }
-      return decodeFileEnvelope(envelope);
+      const response = await postJson('/krx/file', { path }, activeToken, fetchImpl, signal);
+      let payload;
+      try { payload = await response.json(); } catch { throw safeError('invalid-content'); }
+      return normalize(payload);
     } catch (error) {
       if (error instanceof DashboardError && error.code === 'unauthorized') clear();
       throw error;
     }
   };
+  const fetchLatest = ({ signal } = {}) => fetchPath(SNAPSHOT_PATH, decodeUsSnapshotResponse, signal);
+  const fetchKoreanLatest = ({ signal } = {}) => fetchPath(KR_SNAPSHOT_PATH, normalizeKoreanSnapshot, signal);
 
   const clearForPageHide = () => clear();
   globalThis.addEventListener?.('pagehide', clearForPageHide, { once: true });
-  return { login, fetchLatest, clear, getToken, isAuthenticated: () => Boolean(getToken()) };
+  return { login, fetchLatest, fetchKoreanLatest, clear, getToken, isAuthenticated: () => Boolean(getToken()) };
 }
 
 function scalarText(value, maxLength = 240) {
@@ -354,8 +391,10 @@ function renderSignals(documentRef, container, rows, currency, limit = MAX_RENDE
     // Keep all dynamic text on textContent; no remote content is parsed as markup.
     const details = [];
     const price = row.close ?? row.price;
-    if (typeof price === 'number' && Number.isFinite(price)) details.push(`${currency ? `${currency} ` : ''}${price}`);
-    const signalDate = firstText(row, ['date', 'as_of', 'signal_date']);
+    if (typeof price === 'number' && Number.isFinite(price)) {
+      details.push(currency === 'KRW' ? `${Math.round(price).toLocaleString('ko-KR')}원` : `${currency ? `${currency} ` : ''}${price}`);
+    }
+    const signalDate = firstText(row, ['date', 'asOfDate', 'as_of', 'signal_date']);
     if (signalDate) details.push(`기준일: ${signalDate}`);
     const reasons = listText(row.reasons ?? row.basis ?? row.reason);
     const timing = firstText(row, ['timing', 'next_step']);
@@ -550,6 +589,68 @@ function displayConditionalSales(documentRef, snapshot, currency, isFresh, heldT
   resultsElement.hidden = false;
 }
 
+function displayKoreanConditionalSales(documentRef, snapshot, isFresh, heldTickers, stateElement, resultsElement) {
+  resultsElement.replaceChildren();
+  resultsElement.hidden = true;
+  if (!isFresh) {
+    setStatus(stateElement, '한국 스냅샷이 최신일 때 확인할 수 있습니다.', 'warning');
+    return;
+  }
+  const tickers = new Set(String(heldTickers?.value || '').toUpperCase().split(/[\s,;]+/).filter(Boolean));
+  if (!tickers.size) {
+    setStatus(stateElement, '매도 조건은 실제 보유를 뜻하지 않습니다. 보유 중인 6자리 종목코드를 입력하면 일치 항목만 표시합니다.', 'info');
+    return;
+  }
+  const sellRows = snapshot.rows.filter((row) => row.action === 'SELL' && tickers.has(row.ticker.toUpperCase()));
+  if (!sellRows.length) {
+    setStatus(stateElement, '입력한 보유 종목코드와 일치하는 EMA/MOM 매도 조건이 없습니다.', 'info');
+    return;
+  }
+  setStatus(stateElement, `입력한 보유 종목코드와 일치하는 조건부 매도 ${sellRows.length}개입니다.`, 'success');
+  renderSignals(documentRef, resultsElement, sellRows, 'KRW');
+  resultsElement.hidden = false;
+}
+
+function displayKoreanSnapshot(documentRef, snapshot, isFresh, assessment, elements) {
+  const { freshness, asOf, sourceBasis, freshnessNote, signalCount, signalState, signalResults,
+    heldTickers, conditionalSellState, conditionalSellResults } = elements;
+  const futureDated = snapshot.as_of > marketLocalDate('KRX');
+  freshness.textContent = isFresh ? '최신' : '오래됨 — 시그널 표시 안 함';
+  freshness.dataset.state = isFresh ? 'success' : 'warning';
+  asOf.textContent = `스냅샷 기준일: ${snapshot.as_of}`;
+  sourceBasis.textContent = renderSourceBasis(documentRef, snapshot.source);
+  freshnessNote.textContent = isFresh
+    ? `KRX 최근 완료 세션 기준일: ${assessment.expectedDate}. 현재 기준일과 일치하는 스냅샷만 표시합니다.`
+    : futureDated
+      ? `스냅샷 날짜 ${snapshot.as_of}이(가) 한국 시장 날짜(${marketLocalDate('KRX')})보다 미래이므로 신호를 표시하지 않습니다.`
+      : `스냅샷 날짜 ${snapshot.as_of}이(가) 최근 완료 세션 기준일(${assessment.expectedDate})보다 오래되어 신호를 표시하지 않습니다.`;
+  signalResults.replaceChildren();
+  signalResults.hidden = true;
+  conditionalSellResults.replaceChildren();
+  conditionalSellResults.hidden = true;
+  if (!isFresh) {
+    signalCount.textContent = '표시 안 함';
+    signalCount.dataset.state = 'warning';
+    setStatus(signalState, '오래되었거나 날짜가 맞지 않는 한국 시그널은 모두 숨겼습니다.', 'error');
+    setStatus(conditionalSellState, '최신 한국 스냅샷을 불러온 뒤 확인할 수 있습니다.', 'warning');
+    return;
+  }
+  const candidates = snapshot.rows.filter((row) => row.action === 'BUY' || row.action === 'HOLD');
+  const buys = candidates.filter((row) => row.action === 'BUY').length;
+  const holds = candidates.length - buys;
+  const sells = snapshot.rows.filter((row) => row.action === 'SELL').length;
+  signalCount.textContent = `매수 ${buys} · 보유 ${holds} · 매도 조건 ${sells}`;
+  signalCount.dataset.state = candidates.length ? 'success' : 'neutral';
+  if (candidates.length) {
+    setStatus(signalState, '검증된 EMA50/200 + MOM50 후보입니다. 종가 기준이며 주문은 실행되지 않습니다.', 'success');
+    renderSignals(documentRef, signalResults, candidates, 'KRW');
+    signalResults.hidden = false;
+  } else {
+    setStatus(signalState, '이 기준일에 표시할 매수 후보 또는 보유 조건 유지 종목이 없습니다.', 'info');
+  }
+  displayKoreanConditionalSales(documentRef, snapshot, isFresh, heldTickers, conditionalSellState, conditionalSellResults);
+}
+
 function friendlyMessage(error) {
   const messages = {
     'invalid-password': '비밀번호는 UTF-8 기준 1,024바이트 이하여야 합니다.',
@@ -593,12 +694,24 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   const overlapResults = $('overlap-results');
   const conditionalSellState = $('conditional-sell-state');
   const conditionalSellResults = $('conditional-sell-results');
+  const krFreshness = $('kr-freshness');
+  const krAsOf = $('kr-as-of');
+  const krSourceBasis = $('kr-source-basis');
+  const krFreshnessNote = $('kr-freshness-note');
+  const krSignalCount = $('kr-signal-count');
+  const krSignalState = $('kr-signal-state');
+  const krSignalResults = $('kr-signal-results');
+  const krHeldTickers = $('kr-held-tickers');
+  const krConditionalSellState = $('kr-conditional-sell-state');
+  const krConditionalSellResults = $('kr-conditional-sell-results');
   const strategyControls = US_STRATEGIES.map(({ key }) => ({ key, input: $(`filter-${key}`), count: $(`count-${key}`) }));
   let requestSequence = 0;
   let activeController = null;
   let loadedSnapshot = null;
+  let loadedKoreanSnapshot = null;
   let loadedCurrency = '';
   let loadedFreshness = false;
+  let loadedKoreanFreshness = false;
   let loginPending = false;
   let activeMarket = 'us';
 
@@ -627,9 +740,12 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
 
   const clearRenderedData = () => {
     loadedSnapshot = null;
+    loadedKoreanSnapshot = null;
     loadedCurrency = '';
     loadedFreshness = false;
+    loadedKoreanFreshness = false;
     if (heldTickers) heldTickers.value = '';
+    if (krHeldTickers) krHeldTickers.value = '';
     freshness.textContent = '불러오지 않음';
     freshness.dataset.state = 'neutral';
     asOf.textContent = '제공된 스냅샷 날짜 없음';
@@ -648,6 +764,21 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     conditionalSellState.dataset.state = 'info';
     conditionalSellResults.replaceChildren();
     conditionalSellResults.hidden = true;
+    krFreshness.textContent = '불러오지 않음';
+    krFreshness.dataset.state = 'neutral';
+    krAsOf.textContent = '제공된 스냅샷 날짜 없음';
+    krSourceBasis.textContent = '출처 및 기준 메타데이터가 제공되지 않았습니다.';
+    krFreshnessNote.textContent = '';
+    krSignalCount.textContent = '불러오지 않음';
+    krSignalCount.dataset.state = 'neutral';
+    krSignalState.textContent = '한국 비공개 스냅샷을 불러오지 않았습니다.';
+    krSignalState.dataset.state = 'info';
+    krSignalResults.replaceChildren();
+    krSignalResults.hidden = true;
+    krConditionalSellState.textContent = '보유 종목코드를 입력하면 일치하는 조건부 매도만 표시합니다.';
+    krConditionalSellState.dataset.state = 'info';
+    krConditionalSellResults.replaceChildren();
+    krConditionalSellResults.hidden = true;
     for (const control of strategyControls) {
       control.count.textContent = '—';
       control.count.dataset.state = 'neutral';
@@ -668,37 +799,86 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     refreshButton.disabled = true;
     setStatus(status, '비공개 스냅샷을 요청하고 있습니다…', 'loading');
     try {
-      const snapshot = await client.fetchLatest({ signal: controller.signal });
+      const [usResult, krResult] = await Promise.allSettled([
+        client.fetchLatest({ signal: controller.signal }),
+        client.fetchKoreanLatest({ signal: controller.signal })
+      ]);
       if (sequence !== requestSequence) return;
-      const assessment = assessMarketDataFreshness(snapshot.as_of, 'US');
-      const futureDated = snapshot.as_of > marketLocalDate('US');
-      const isFresh = assessment.current && !futureDated;
-      const currency = scalarText(snapshot.source.currency, 12) || 'USD';
-      loadedSnapshot = snapshot;
-      loadedCurrency = currency;
-      loadedFreshness = isFresh;
-      freshness.textContent = isFresh ? '최신' : '오래됨 — 시그널 표시 안 함';
-      freshness.dataset.state = isFresh ? 'success' : 'warning';
-      asOf.textContent = `스냅샷 기준일: ${snapshot.as_of}`;
-      sourceBasis.textContent = renderSourceBasis(documentRef, snapshot.source);
-      freshnessNote.textContent = isFresh
-        ? `미국 시장의 가장 최근 완료 세션 기준일: ${assessment.expectedDate}. 시그널 표시 전에 최신 여부를 이 페이지에서 확인합니다.`
-        : futureDated
-          ? `스냅샷 날짜 ${snapshot.as_of}이(가) 미국 시장 날짜(${marketLocalDate('US')})보다 미래이므로 시그널을 표시하지 않습니다.`
-          : `스냅샷 날짜 ${snapshot.as_of}이(가) 미국 시장의 가장 최근 완료 세션 기준일(${assessment.expectedDate})보다 오래되어 시그널을 표시하지 않습니다.`;
-      snapshotMeta.hidden = false;
-      displayOverlap(documentRef, snapshot, currency, isFresh, strategyFilters, clearFiltersButton,
-        overlapCount, overlapState, overlapResults, strategyControls);
-      displayConditionalSales(documentRef, snapshot, currency, isFresh, heldTickers,
-        conditionalSellState, conditionalSellResults);
-      const missing = US_STRATEGIES.filter(({ key }) => snapshot.strategies[key].state !== 'available');
-      const missingLabels = missing.map(({ label }) => label);
-      setStatus(status, !isFresh
-        ? '스냅샷이 오래되어 모든 시그널 행을 표시하지 않았습니다.'
-        : missing.length
-          ? `스냅샷을 받았지만 전략 데이터가 부족해 겹침을 표시하지 않습니다: ${missingLabels.join(' · ')}`
-          : '스냅샷을 불러왔습니다. 아래에서 기준일과 출처 정보를 확인하세요.',
-      !isFresh ? 'error' : missing.length ? 'warning' : 'success');
+      const authFailure = [usResult, krResult].find((result) => result.status === 'rejected'
+        && result.reason instanceof DashboardError && result.reason.code === 'unauthorized');
+      if (authFailure) {
+        client.clear();
+        syncAuth();
+        clearRenderedData();
+        setStatus(status, friendlyMessage(authFailure.reason), 'error');
+        return;
+      }
+
+      const statusParts = [];
+      let hasError = false;
+      let allFresh = true;
+      if (usResult.status === 'fulfilled') {
+        const snapshot = usResult.value;
+        const assessment = assessMarketDataFreshness(snapshot.as_of, 'US');
+        const futureDated = snapshot.as_of > marketLocalDate('US');
+        const isFresh = assessment.current && !futureDated;
+        const currency = scalarText(snapshot.source.currency, 12) || 'USD';
+        loadedSnapshot = snapshot;
+        loadedCurrency = currency;
+        loadedFreshness = isFresh;
+        freshness.textContent = isFresh ? '최신' : '오래됨 — 시그널 표시 안 함';
+        freshness.dataset.state = isFresh ? 'success' : 'warning';
+        asOf.textContent = `스냅샷 기준일: ${snapshot.as_of}`;
+        sourceBasis.textContent = renderSourceBasis(documentRef, snapshot.source);
+        freshnessNote.textContent = isFresh
+          ? `미국 시장의 가장 최근 완료 세션 기준일: ${assessment.expectedDate}. 시그널 표시 전에 최신 여부를 이 페이지에서 확인합니다.`
+          : futureDated
+            ? `스냅샷 날짜 ${snapshot.as_of}이(가) 미국 시장 날짜(${marketLocalDate('US')})보다 미래이므로 시그널을 표시하지 않습니다.`
+            : `스냅샷 날짜 ${snapshot.as_of}이(가) 미국 시장의 가장 최근 완료 세션 기준일(${assessment.expectedDate})보다 오래되어 시그널을 표시하지 않습니다.`;
+        snapshotMeta.hidden = false;
+        displayOverlap(documentRef, snapshot, currency, isFresh, strategyFilters, clearFiltersButton,
+          overlapCount, overlapState, overlapResults, strategyControls);
+        displayConditionalSales(documentRef, snapshot, currency, isFresh, heldTickers,
+          conditionalSellState, conditionalSellResults);
+        const missing = US_STRATEGIES.filter(({ key }) => snapshot.strategies[key].state !== 'available');
+        const missingLabels = missing.map(({ label }) => label);
+        allFresh = allFresh && isFresh && !missing.length;
+        statusParts.push(!isFresh ? '미국 데이터가 오래되어 신호를 숨겼습니다.'
+          : missing.length ? `미국 전략 데이터 부족: ${missingLabels.join(' · ')}` : `미국 ${snapshot.as_of} 최신`);
+      } else {
+        hasError = true;
+        allFresh = false;
+        freshness.textContent = '불러오지 못함';
+        freshness.dataset.state = 'warning';
+        statusParts.push(`미국: ${friendlyMessage(usResult.reason)}`);
+      }
+
+      if (krResult.status === 'fulfilled') {
+        const snapshot = krResult.value;
+        const assessment = assessMarketDataFreshness(snapshot.as_of, 'KRX');
+        const isFresh = assessment.current && snapshot.as_of <= marketLocalDate('KRX');
+        loadedKoreanSnapshot = snapshot;
+        loadedKoreanFreshness = isFresh;
+        displayKoreanSnapshot(documentRef, snapshot, isFresh, assessment, {
+          freshness: krFreshness, asOf: krAsOf, sourceBasis: krSourceBasis, freshnessNote: krFreshnessNote,
+          signalCount: krSignalCount, signalState: krSignalState, signalResults: krSignalResults,
+          heldTickers: krHeldTickers, conditionalSellState: krConditionalSellState,
+          conditionalSellResults: krConditionalSellResults
+        });
+        allFresh = allFresh && isFresh;
+        statusParts.push(isFresh ? `한국 EMA/MOM ${snapshot.as_of} 최신` : '한국 데이터가 오래되어 신호를 숨겼습니다.');
+      } else {
+        hasError = true;
+        allFresh = false;
+        krFreshness.textContent = '불러오지 못함';
+        krFreshness.dataset.state = 'warning';
+        krSignalCount.textContent = '표시 안 함';
+        krSignalCount.dataset.state = 'warning';
+        setStatus(krSignalState, friendlyMessage(krResult.reason), 'error');
+        setStatus(krConditionalSellState, '한국 스냅샷을 불러온 뒤 확인할 수 있습니다.', 'warning');
+        statusParts.push(`한국: ${friendlyMessage(krResult.reason)}`);
+      }
+      setStatus(status, statusParts.join(' · '), hasError ? 'warning' : allFresh ? 'success' : 'error');
     } catch (error) {
       if (sequence !== requestSequence) return;
       clearRenderedData();
@@ -787,6 +967,10 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     if (loadedSnapshot) displayConditionalSales(documentRef, loadedSnapshot, loadedCurrency,
       loadedFreshness, heldTickers, conditionalSellState, conditionalSellResults);
   };
+  const onKoreanHeldTickersInput = () => {
+    if (loadedKoreanSnapshot) displayKoreanConditionalSales(documentRef, loadedKoreanSnapshot,
+      loadedKoreanFreshness, krHeldTickers, krConditionalSellState, krConditionalSellResults);
+  };
   const onSelectUS = () => showMarket('us');
   const onSelectKR = () => showMarket('kr');
 
@@ -798,6 +982,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   clearFiltersButton.addEventListener('click', onClearFilters);
   for (const control of strategyControls) control.input.addEventListener('change', onFilterChange);
   heldTickers?.addEventListener('input', onHeldTickersInput);
+  krHeldTickers?.addEventListener('input', onKoreanHeldTickersInput);
   globalThis.addEventListener?.('private-signals-auth-change', onAuthChange);
   globalThis.addEventListener?.('pagehide', () => {
     requestSequence += 1;
@@ -820,6 +1005,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     clearFiltersButton.removeEventListener('click', onClearFilters);
     for (const control of strategyControls) control.input.removeEventListener('change', onFilterChange);
     heldTickers?.removeEventListener('input', onHeldTickersInput);
+    krHeldTickers?.removeEventListener('input', onKoreanHeldTickersInput);
   } };
 }
 

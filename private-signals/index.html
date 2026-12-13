@@ -7,8 +7,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://krx-worker-password-prototype.dydgml5522.workers.dev; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light">
   <title>비공개 시그널</title>
-  <link rel="stylesheet" href="./styles.css?v=20261213-2">
-  <script type="module" src="./app.js?v=20261213-2"></script>
+  <link rel="stylesheet" href="./styles.css?v=20261213-3">
+  <script type="module" src="./app.js?v=20261213-3"></script>
 </head>
 <body>
   <main class="page-shell">
@@ -131,28 +131,49 @@
       <div class="section-heading">
         <div>
           <p class="eyebrow">한국 시장</p>
-          <h2>한국 데이터 상태</h2>
+          <h2>한국 시그널</h2>
         </div>
-        <span class="pill" data-state="warning">신호 표시 중단</span>
+        <span id="kr-freshness" class="pill" data-state="neutral">불러오지 않음</span>
       </div>
-      <p class="strategy-state">2026-12-13 검증 실행에서 KRX 조회와 저장소 반영이 성공했습니다. 한국 종목·가격·매매 신호는 이 화면에 표시하지 않습니다.</p>
-      <div class="status-grid" aria-label="한국 데이터 검증 상태">
+      <p id="kr-signal-state" class="strategy-state" role="status">로그인 후 한국 비공개 스냅샷을 불러옵니다.</p>
+      <div class="status-grid" aria-label="한국 데이터 상태">
         <article class="status-card">
-          <span class="card-label">2026-12-13에 확인한 저장소 데이터</span>
-          <strong data-state="warning">기준일 2026-12-11</strong>
-          <span class="card-detail">KOSPI와 KOSDAQ 모두 2026-12-11 기준입니다. 이 안내는 실시간으로 갱신되지 않습니다.</span>
-        </article>
-        <article class="status-card">
-          <span class="card-label">검증 실행 · 2026-12-13 11:06</span>
-          <strong data-state="success">조회 및 저장 성공</strong>
-          <span class="card-detail">앞선 09:25 실행은 미국 작업과의 충돌로 저장에 실패했습니다. 공통 잠금과 안전 재시도를 적용한 뒤 재실행에 성공했습니다.</span>
-        </article>
-        <article class="status-card">
-          <span class="card-label">KRX E 전략</span>
-          <strong data-state="warning">검증 보류</strong>
-          <span class="card-detail">검증이 보류된 전략이며, 현재 실행 가능한 추천을 제공하지 않습니다.</span>
+          <span class="card-label">한국 스냅샷</span>
+          <strong id="kr-as-of" data-state="neutral">제공된 스냅샷 날짜 없음</strong>
+          <span class="card-detail">최신 완료 세션보다 오래된 신호는 숨깁니다.</span>
         </article>
       </div>
+      <div class="snapshot-meta">
+        <h3>출처 및 기준</h3>
+        <p id="kr-source-basis" class="basis-copy">출처 및 기준 메타데이터가 제공되지 않았습니다.</p>
+        <p id="kr-freshness-note" class="help-text"></p>
+      </div>
+      <section class="panel overlap-panel" aria-labelledby="kr-strategy-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">검증된 전략</p>
+            <h2 id="kr-strategy-heading">EMA50/200 + MOM50</h2>
+          </div>
+          <span id="kr-signal-count" class="pill" data-state="neutral">불러오지 않음</span>
+        </div>
+        <p class="help-text">시가총액 2,000억 원 이상·당일 거래대금 10억 원 이상. EMA50/200 상향 교차와 MOM50 양수 진입, RSI14 &gt; 70 또는 EMA50/200 하향 교차 청산 조건입니다. 최대 동시 보유는 5종목입니다.</p>
+        <p class="help-text">Strategy E는 앱·Python 패리티 검증 전까지 목록과 신호에서 제외합니다.</p>
+        <div id="kr-signal-results" class="signal-list" hidden></div>
+      </section>
+      <section class="panel sell-panel" aria-labelledby="kr-sell-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">조건부 청산 신호</p>
+            <h2 id="kr-sell-heading">보유 종목별 매도 조건</h2>
+          </div>
+        </div>
+        <p id="kr-conditional-sell-state" class="strategy-state" role="status">보유 종목코드를 입력하면 일치하는 조건부 매도만 표시합니다.</p>
+        <p class="help-text">매도 조건은 실제 보유를 뜻하지 않으며 주문이 아닙니다. 실제 보유 종목코드만 입력하세요.</p>
+        <label for="kr-held-tickers">보유 종목코드 (선택)</label>
+        <input id="kr-held-tickers" name="kr-held-tickers" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="8192" aria-describedby="kr-held-tickers-help">
+        <p id="kr-held-tickers-help" class="help-text">여러 코드는 쉼표나 공백으로 구분합니다. 입력값은 저장하지 않고 이 화면에서만 사용합니다.</p>
+        <div id="kr-conditional-sell-results" class="signal-list" hidden></div>
+      </section>
     </section>
 
     <footer class="page-footer">
