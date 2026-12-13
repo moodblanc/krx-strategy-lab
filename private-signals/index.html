@@ -8,14 +8,14 @@
   <meta name="color-scheme" content="light">
   <title>비공개 시그널</title>
   <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./app.js?v=20261213-1"></script>
+  <script type="module" src="./app.js?v=20261213-2"></script>
 </head>
 <body>
   <main class="page-shell">
     <header class="page-header">
       <p class="eyebrow">비공개 대시보드</p>
-      <h1>미국 시그널</h1>
-      <p class="intro">인증된 데이터 서비스에서 요청할 때만 시그널을 불러옵니다. 이 공개 페이지에는 시장 스냅샷이 포함되어 있지 않습니다.</p>
+          <h1 id="page-title">미국 시그널</h1>
+          <p class="intro">로그인 후 시장 탭에서 미국·한국 데이터 상태를 확인할 수 있습니다. 공개 페이지에는 시그널 스냅샷이 포함되어 있지 않습니다.</p>
     </header>
 
     <section class="panel auth-panel" aria-labelledby="auth-heading">
@@ -44,21 +44,17 @@
       <p id="status" class="status" data-state="info" role="status" aria-live="polite">최신 비공개 스냅샷을 요청하려면 로그인하세요.</p>
     </section>
 
-    <section class="status-grid" aria-label="데이터 검증 상태">
+    <div class="market-switch" role="tablist" aria-label="시장 선택">
+      <button id="market-tab-us" class="market-tab" type="button" role="tab" aria-selected="true" aria-controls="market-panel-us" tabindex="0">미국 데이터</button>
+      <button id="market-tab-kr" class="market-tab" type="button" role="tab" aria-selected="false" aria-controls="market-panel-kr" tabindex="-1">한국 데이터</button>
+    </div>
+
+    <div id="market-panel-us" class="market-panel" role="tabpanel" aria-labelledby="market-tab-us">
+    <section class="status-grid" aria-label="미국 데이터 상태">
       <article class="status-card">
         <span class="card-label">미국 스냅샷</span>
         <strong id="us-freshness" data-state="neutral">불러오지 않음</strong>
         <span id="us-as-of" class="card-detail">제공된 스냅샷 날짜 없음</span>
-      </article>
-      <article class="status-card status-card-warning">
-        <span class="card-label">KRX 데이터 상태</span>
-        <strong data-state="warning">오래되었거나 이용 불가</strong>
-        <span class="card-detail">이 엔드포인트는 미국 데이터만 제공하며 KRX 스냅샷은 포함하지 않습니다.</span>
-      </article>
-      <article class="status-card status-card-warning">
-        <span class="card-label">KRX E 검증 상태</span>
-        <strong data-state="warning">검증 보류</strong>
-        <span class="card-detail">한국 KRX E 전략은 검증 보류 중이며, 정보 제공용일 뿐 실행 가능한 추천이 아닙니다.</span>
       </article>
     </section>
 
@@ -128,6 +124,35 @@
       <input id="held-tickers" name="held-tickers" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="8192" aria-describedby="held-tickers-help">
       <p id="held-tickers-help" class="help-text">여러 티커는 쉼표나 공백으로 구분합니다. 입력한 값은 저장하지 않고 이 화면에서만 필터링합니다.</p>
       <div id="conditional-sell-results" class="signal-list" hidden></div>
+    </section>
+    </div>
+
+    <section id="market-panel-kr" class="panel market-panel kr-market-panel" role="tabpanel" aria-labelledby="market-tab-kr" hidden>
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">한국 시장</p>
+          <h2>한국 데이터 상태</h2>
+        </div>
+        <span class="pill" data-state="warning">신호 표시 중단</span>
+      </div>
+      <p class="strategy-state">최신 KRX 데이터를 확인할 수 없어 한국 종목·가격·매매 신호를 표시하지 않습니다.</p>
+      <div class="status-grid" aria-label="한국 데이터 검증 상태">
+        <article class="status-card">
+          <span class="card-label">마지막 확인 가능 KRX 데이터</span>
+          <strong data-state="warning">기준일 2026-12-10</strong>
+          <span class="card-detail">이 날짜의 자료는 최신 신호가 아니므로 후보 목록에 사용하지 않습니다.</span>
+        </article>
+        <article class="status-card">
+          <span class="card-label">최근 데이터 조회</span>
+          <strong data-state="warning">HTTP 403</strong>
+          <span class="card-detail">새 KRX 데이터 접근 요청이 거부되어 갱신된 스냅샷을 확인하지 못했습니다.</span>
+        </article>
+        <article class="status-card">
+          <span class="card-label">KRX E 전략</span>
+          <strong data-state="warning">검증 보류</strong>
+          <span class="card-detail">검증이 보류된 전략이며, 현재 실행 가능한 추천을 제공하지 않습니다.</span>
+        </article>
+      </div>
     </section>
 
     <footer class="page-footer">

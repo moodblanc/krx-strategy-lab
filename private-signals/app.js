@@ -567,6 +567,11 @@ function friendlyMessage(error) {
 
 export function mountDashboard(documentRef = globalThis.document, client = createPrivateSignalsClient()) {
   const $ = (id) => documentRef.getElementById(id);
+  const pageTitle = $('page-title');
+  const marketTabUS = $('market-tab-us');
+  const marketTabKR = $('market-tab-kr');
+  const marketPanelUS = $('market-panel-us');
+  const marketPanelKR = $('market-panel-kr');
   const form = $('login-form');
   const usernameInput = $('username');
   const passwordInput = $('password');
@@ -595,6 +600,19 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   let loadedCurrency = '';
   let loadedFreshness = false;
   let loginPending = false;
+  let activeMarket = 'us';
+
+  const showMarket = (market) => {
+    activeMarket = market === 'kr' ? 'kr' : 'us';
+    const isUS = activeMarket === 'us';
+    marketTabUS.setAttribute('aria-selected', String(isUS));
+    marketTabUS.setAttribute('tabindex', isUS ? '0' : '-1');
+    marketTabKR.setAttribute('aria-selected', String(!isUS));
+    marketTabKR.setAttribute('tabindex', isUS ? '-1' : '0');
+    marketPanelUS.hidden = !isUS;
+    marketPanelKR.hidden = isUS;
+    pageTitle.textContent = isUS ? '미국 시그널' : '한국 데이터';
+  };
 
   const syncAuth = () => {
     const authenticated = client.isAuthenticated();
@@ -737,6 +755,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     activeController = null;
     client.clear();
     resetFilters();
+    showMarket('us');
     clearRenderedData();
     syncAuth();
     setStatus(status, '로그아웃했으며 표시된 스냅샷을 지웠습니다.', 'info');
@@ -749,6 +768,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
       if (activeController) activeController.abort();
       activeController = null;
       resetFilters();
+      showMarket('us');
       clearRenderedData();
       setStatus(status, '서버 세션이 만료되었습니다. 비공개 데이터를 불러오려면 다시 로그인하세요.', 'error');
     }
@@ -767,8 +787,12 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     if (loadedSnapshot) displayConditionalSales(documentRef, loadedSnapshot, loadedCurrency,
       loadedFreshness, heldTickers, conditionalSellState, conditionalSellResults);
   };
+  const onSelectUS = () => showMarket('us');
+  const onSelectKR = () => showMarket('kr');
 
   form.addEventListener('submit', onSubmit);
+  marketTabUS.addEventListener('click', onSelectUS);
+  marketTabKR.addEventListener('click', onSelectKR);
   refreshButton.addEventListener('click', refresh);
   signoutButton.addEventListener('click', onSignOut);
   clearFiltersButton.addEventListener('click', onClearFilters);
@@ -781,12 +805,16 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     activeController = null;
     client.clear();
     resetFilters();
+    showMarket('us');
     clearRenderedData();
   }, { once: true });
+  showMarket(activeMarket);
   syncAuth();
   return { refresh, signOut: onSignOut, destroy() {
     onSignOut();
     form.removeEventListener('submit', onSubmit);
+    marketTabUS.removeEventListener('click', onSelectUS);
+    marketTabKR.removeEventListener('click', onSelectKR);
     refreshButton.removeEventListener('click', refresh);
     signoutButton.removeEventListener('click', onSignOut);
     clearFiltersButton.removeEventListener('click', onClearFilters);

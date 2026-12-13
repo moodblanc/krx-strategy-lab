@@ -63,6 +63,13 @@ input { width: 100%; min-height: 46px; min-width: 0; padding: 0 12px; border: 1p
 .strategy-state { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.5; }
 .signal-list { display: grid; gap: 9px; margin-top: 12px; }
 .overlap-panel, .sell-panel { margin-top: 14px; }
+.market-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0; padding: 5px; border: 1px solid var(--line); border-radius: 15px; background: #eaf0eb; }
+.market-tab { min-height: 44px; padding: 0 12px; border-radius: 11px; background: transparent; color: var(--muted); }
+.market-tab[aria-selected="true"] { background: var(--green); color: #fff; box-shadow: 0 2px 7px rgb(27 57 42 / 14%); }
+.market-panel[hidden] { display: none; }
+.kr-market-panel { margin: 0 0 14px; }
+.kr-market-panel .status-grid { margin-bottom: 0; }
+.kr-market-panel .status-card strong[data-state="warning"] { color: var(--amber); }
 .strategy-filters { min-width: 0; margin: 17px 0 0; padding: 0; border: 0; }
 .strategy-filters legend { margin-bottom: 9px; font-size: .88rem; font-weight: 750; }
 .checkbox-grid { display: grid; gap: 8px; }
