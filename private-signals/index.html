@@ -135,7 +135,7 @@
         </div>
         <span class="pill" data-state="warning">신호 표시 중단</span>
       </div>
-      <p class="strategy-state">2026-12-13 KRX 조회는 성공했지만 해당 실행의 저장소 반영이 충돌로 실패했습니다. 한국 종목·가격·매매 신호는 이 화면에 표시하지 않습니다.</p>
+      <p class="strategy-state">2026-12-13 검증 실행에서 KRX 조회와 저장소 반영이 성공했습니다. 한국 종목·가격·매매 신호는 이 화면에 표시하지 않습니다.</p>
       <div class="status-grid" aria-label="한국 데이터 검증 상태">
         <article class="status-card">
           <span class="card-label">2026-12-13에 확인한 저장소 데이터</span>
@@ -143,9 +143,9 @@
           <span class="card-detail">KOSPI와 KOSDAQ 모두 2026-12-11 기준입니다. 이 안내는 실시간으로 갱신되지 않습니다.</span>
         </article>
         <article class="status-card">
-          <span class="card-label">최근 실행 · 2026-12-13</span>
-          <strong data-state="warning">조회 성공 · 저장 충돌</strong>
-          <span class="card-detail">미국 시그널 workflow가 먼저 main에 커밋해 KRX push가 fetch first로 거절됐습니다. 다음 실행부터 공통 잠금과 안전 재시도를 적용합니다.</span>
+          <span class="card-label">검증 실행 · 2026-12-13 11:06</span>
+          <strong data-state="success">조회 및 저장 성공</strong>
+          <span class="card-detail">앞선 09:25 실행은 미국 작업과의 충돌로 저장에 실패했습니다. 공통 잠금과 안전 재시도를 적용한 뒤 재실행에 성공했습니다.</span>
         </article>
         <article class="status-card">
           <span class="card-label">KRX E 전략</span>
