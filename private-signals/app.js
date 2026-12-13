@@ -629,10 +629,10 @@ function displayKoreanSnapshot(documentRef, snapshot, isFresh, assessment, eleme
   asOf.textContent = `스냅샷 기준일: ${snapshot.as_of}`;
   sourceBasis.textContent = renderSourceBasis(documentRef, snapshot.source);
   freshnessNote.textContent = isFresh
-    ? `KRX 최근 완료 세션 기준일: ${assessment.expectedDate}. 현재 기준일과 일치하는 스냅샷만 표시합니다.`
+    ? `이번 신호의 종가 기준일은 ${snapshot.as_of}입니다. 표시 기준일을 충족한 스냅샷의 신호만 보여줍니다.`
     : futureDated
       ? `스냅샷 날짜 ${snapshot.as_of}이(가) 한국 시장 날짜(${marketLocalDate('KRX')})보다 미래이므로 신호를 표시하지 않습니다.`
-      : `스냅샷 날짜 ${snapshot.as_of}이(가) 최근 완료 세션 기준일(${assessment.expectedDate})보다 오래되어 신호를 표시하지 않습니다.`;
+      : `스냅샷 날짜 ${snapshot.as_of}이(가) 표시 기준일(${assessment.expectedDate})보다 오래되어 신호를 표시하지 않습니다.`;
   signalResults.replaceChildren();
   signalResults.hidden = true;
   conditionalSellResults.replaceChildren();
