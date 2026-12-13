@@ -7,8 +7,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://krx-worker-password-prototype.dydgml5522.workers.dev; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light">
   <title>비공개 시그널</title>
-  <link rel="stylesheet" href="./styles.css?v=20261213-4">
-  <script type="module" src="./app.js?v=20261213-4"></script>
+  <link rel="stylesheet" href="./styles.css?v=20261214-paper1">
+  <script type="module" src="./app.js?v=20261214-paper1"></script>
 </head>
 <body>
   <main class="page-shell">
@@ -48,6 +48,37 @@
       <button id="market-tab-us" class="market-tab" type="button" role="tab" aria-selected="true" aria-controls="market-panel-us" tabindex="0">미국 데이터</button>
       <button id="market-tab-kr" class="market-tab" type="button" role="tab" aria-selected="false" aria-controls="market-panel-kr" tabindex="-1">한국 데이터</button>
     </div>
+
+    <section id="paper-panel" class="panel paper-panel" aria-labelledby="paper-heading" hidden>
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">실제 주문 없음</p>
+          <h2 id="paper-heading">1개월 모의투자</h2>
+        </div>
+        <span id="paper-status-pill" class="pill" data-state="neutral">시작 전</span>
+      </div>
+      <p id="paper-period" class="strategy-state">로그인 후 모의투자를 시작할 수 있습니다.</p>
+      <p class="help-text">매수·매도는 네가 버튼을 눌러 직접 기록합니다. 기록은 이 기기의 브라우저에만 저장되고 로그인 후에만 이 화면에 표시되며, 다른 기기와 동기화되지 않습니다. 가격 입력은 최근 종가가 기본값이며 실시간 호가가 아닙니다. 모의 체결가로 사용할 가격과 수량을 직접 확인·수정하세요. 수수료·세금은 계산하지 않습니다.</p>
+      <div class="action-row">
+        <button id="paper-start-button" type="button">한 달 모의투자 시작</button>
+      </div>
+      <p id="paper-state" class="strategy-state" role="status" aria-live="polite">시작 전에는 매수·매도 기록이 저장되지 않습니다.</p>
+      <div id="paper-performance" class="paper-performance" aria-label="모의투자 손익"></div>
+      <section class="paper-recommendations" aria-labelledby="paper-recommendations-heading">
+        <h3 id="paper-recommendations-heading">현재 추천 타이밍 · 매수 후보</h3>
+        <p class="help-text">종가 기준 신호의 추천 시점을 표시합니다. 데이터가 최신이 아닐 때는 매수 추천을 숨깁니다. TARGET은 리밸런싱 후보이며 실제 보유 여부를 뜻하지 않습니다.</p>
+        <div id="paper-us-recommendations" class="paper-list"></div>
+        <div id="paper-kr-recommendations" class="paper-list"></div>
+      </section>
+      <section class="paper-positions-section" aria-labelledby="paper-positions-heading">
+        <h3 id="paper-positions-heading">모의 보유</h3>
+        <div id="paper-positions" class="paper-list"></div>
+      </section>
+      <section class="paper-history-section" aria-labelledby="paper-history-heading">
+        <h3 id="paper-history-heading">최근 거래 기록</h3>
+        <div id="paper-history" class="paper-list"></div>
+      </section>
+    </section>
 
     <div id="market-panel-us" class="market-panel" role="tabpanel" aria-labelledby="market-tab-us">
     <section class="status-grid" aria-label="미국 데이터 상태">
@@ -175,6 +206,23 @@
         <div id="kr-conditional-sell-results" class="signal-list" hidden></div>
       </section>
     </section>
+
+    <div id="paper-trade-dialog" class="paper-dialog-backdrop" hidden>
+      <section class="paper-dialog" role="dialog" aria-modal="true" aria-labelledby="paper-dialog-title">
+        <h2 id="paper-dialog-title">모의 거래 기록</h2>
+        <p id="paper-dialog-context" class="help-text"></p>
+        <label for="paper-quantity">수량</label>
+        <input id="paper-quantity" type="number" min="1" step="1" inputmode="numeric">
+        <label for="paper-price">모의 체결가</label>
+        <input id="paper-price" type="number" min="0.01" step="any" inputmode="decimal">
+        <p id="paper-price-hint" class="help-text"></p>
+        <div class="action-row">
+          <button id="paper-trade-cancel" class="button-quiet" type="button">취소</button>
+          <button id="paper-trade-submit" type="button">모의 거래 기록</button>
+        </div>
+        <p id="paper-dialog-error" class="status" data-state="error" role="alert" hidden></p>
+      </section>
+    </div>
 
     <footer class="page-footer">
       <p>인증된 요청을 완료한 경우에만 데이터가 표시됩니다. 오래되었거나 형식이 잘못된 스냅샷의 시그널은 표시하지 않습니다.</p>

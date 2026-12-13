@@ -1,4 +1,8 @@
 import { assessMarketDataFreshness } from './freshness.js';
+import {
+  addPaperTrade, calculatePaperPositions, calculatePaperRealizedPnl, emptyPaperState, PaperTradingError,
+  paperTrialStatus, readPaperState, startPaperTrial, writePaperState
+} from './paper-trading.js';
 
 export const WORKER_ORIGIN = 'https://krx-worker-password-prototype.dydgml5522.workers.dev';
 export const SNAPSHOT_PATH = 'data/private-signals/us.json';
@@ -383,7 +387,7 @@ function renderSourceBasis(documentRef, source) {
   return entries.map(([key, value]) => `${key}: ${value}`).join(' · ');
 }
 
-function renderSignals(documentRef, container, rows, currency, limit = MAX_RENDERED_SIGNALS) {
+function renderSignals(documentRef, container, rows, currency, limit = MAX_RENDERED_SIGNALS, onPaperBuy = null) {
   container.replaceChildren();
   const fragment = documentRef.createDocumentFragment();
   const displayedRows = limit === null ? rows : rows.slice(0, limit);
@@ -408,7 +412,16 @@ function renderSignals(documentRef, container, rows, currency, limit = MAX_RENDE
     const reasons = listText(row.reasons ?? row.basis ?? row.reason);
     const timing = firstText(row, ['timing', 'next_step']);
     addTextElement(documentRef, card, 'p', 'signal-detail', details.length ? details.join(' · ') : '가격 및 시그널 날짜가 제공되지 않았습니다.');
-    addTextElement(documentRef, card, 'p', 'signal-basis', [reasons, timing].filter(Boolean).join(' · ') || '시그널별 근거가 제공되지 않았습니다.');
+    addTextElement(documentRef, card, 'p', 'signal-basis', reasons || '시그널별 근거가 제공되지 않았습니다.');
+    if (timing) addTextElement(documentRef, card, 'p', 'signal-timing', `추천 타이밍: ${timing}`);
+    if (onPaperBuy && ['BUY', 'TARGET'].includes(scalarText(row.action).toUpperCase())) {
+      const actions = documentRef.createElement('div');
+      actions.className = 'paper-action-row';
+      const button = addTextElement(documentRef, actions, 'button', 'paper-action-button', '모의 매수');
+      button.type = 'button';
+      button.addEventListener('click', () => onPaperBuy(row));
+      card.appendChild(actions);
+    }
     fragment.appendChild(card);
   }
   if (displayedRows.length < rows.length) {
@@ -660,6 +673,179 @@ function displayKoreanSnapshot(documentRef, snapshot, isFresh, assessment, eleme
   displayKoreanConditionalSales(documentRef, snapshot, isFresh, heldTickers, conditionalSellState, conditionalSellResults);
 }
 
+const PAPER_STRATEGY_LABELS = Object.freeze({
+  'us-lowvol': '미국 저변동성 모멘텀',
+  'us-e': '미국 E',
+  'us-topn': '상대 모멘텀 Top-N',
+  'us-rsi14': 'RSI14 평균회귀',
+  'us-mom121': '12-1 모멘텀',
+  EMA_MOM: 'EMA50/200 + MOM50'
+});
+
+function paperCurrency(market) { return market === 'KR' ? 'KRW' : 'USD'; }
+
+function paperPriceText(price, currency) {
+  if (!Number.isFinite(price) || price <= 0) return '';
+  return currency === 'KRW'
+    ? `${Math.round(price).toLocaleString('ko-KR')}원`
+    : `USD ${price.toLocaleString('en-US', { maximumFractionDigits: 4 })}`;
+}
+
+function paperPnlText(value, currency) {
+  if (!Number.isFinite(value)) return '—';
+  const sign = value < 0 ? '−' : value > 0 ? '+' : '';
+  const amount = Math.abs(value);
+  return currency === 'KRW'
+    ? `${sign}${Math.round(amount).toLocaleString('ko-KR')}원`
+    : `${sign}USD ${amount.toLocaleString('en-US', { maximumFractionDigits: 4 })}`;
+}
+
+export function collectPaperRecommendations(usSnapshot, usFresh, krSnapshot, krFresh) {
+  const us = [];
+  const kr = [];
+  if (usFresh && usSnapshot) {
+    for (const strategy of US_STRATEGIES) {
+      const section = usSnapshot.strategies[strategy.key];
+      if (section?.state !== 'available') continue;
+      for (const row of section.rows) {
+        const action = scalarText(row.action).toUpperCase();
+        if (!['BUY', 'TARGET'].includes(action)) continue;
+        const ticker = firstText(row, ['ticker', 'symbol', 'code']).toUpperCase();
+        const price = row.close ?? row.price;
+        if (!ticker || typeof price !== 'number' || !Number.isFinite(price) || price <= 0) continue;
+        us.push({
+          market: 'US', ticker, strategyKey: strategy.key, strategyLabel: strategy.label,
+          action, price, currency: scalarText(usSnapshot.source?.currency, 12) || 'USD',
+          signalDate: usSnapshot.as_of, timing: firstText(row, ['timing', 'next_step'])
+        });
+      }
+    }
+  }
+  if (krFresh && krSnapshot) {
+    for (const row of krSnapshot.rows) {
+      if (row.action !== 'BUY') continue;
+      kr.push({
+        market: 'KR', ticker: row.ticker, strategyKey: 'EMA_MOM',
+        strategyLabel: PAPER_STRATEGY_LABELS.EMA_MOM, action: 'BUY',
+        price: row.close, currency: 'KRW', signalDate: row.date,
+        timing: scalarText(row.timing)
+      });
+    }
+  }
+  return { us, kr };
+}
+
+function renderPaperRecommendations(documentRef, container, market, items, canTrade, onBuy, unavailable = false) {
+  container.replaceChildren();
+  addTextElement(documentRef, container, 'h4', 'paper-market-title', market === 'KR' ? '한국 · EMA/MOM' : '미국 · 5개 전략');
+  if (unavailable) {
+    addTextElement(documentRef, container, 'p', 'empty-state', '최신 검증 스냅샷이 없어 이 시장의 진입 후보를 표시하지 않습니다.');
+    return;
+  }
+  if (!items.length) {
+    addTextElement(documentRef, container, 'p', 'empty-state', '현재 표시할 매수 또는 리밸런싱 후보가 없습니다.');
+    return;
+  }
+  const list = documentRef.createElement('div');
+  list.className = 'paper-card-list';
+  for (const item of items) {
+    const card = documentRef.createElement('article');
+    card.className = 'paper-card';
+    const top = documentRef.createElement('div');
+    top.className = 'signal-top';
+    addTextElement(documentRef, top, 'span', 'signal-name', item.ticker);
+    addTextElement(documentRef, top, 'span', 'signal-action', item.action === 'TARGET' ? '목표 편입' : '매수 후보');
+    card.appendChild(top);
+    addTextElement(documentRef, card, 'p', 'signal-strategy', item.strategyLabel);
+    addTextElement(documentRef, card, 'p', 'signal-detail', `${paperPriceText(item.price, item.currency)} · 신호 기준일 ${item.signalDate}`);
+    addTextElement(documentRef, card, 'p', 'signal-timing', `추천 타이밍: ${item.timing || '전략별 진입 시점을 확인하세요.'}`);
+    const actionRow = documentRef.createElement('div');
+    actionRow.className = 'paper-action-row';
+    const button = addTextElement(documentRef, actionRow, 'button', 'paper-action-button', '모의 매수 기록');
+    button.type = 'button';
+    button.disabled = !canTrade;
+    button.addEventListener('click', () => onBuy(item));
+    card.appendChild(actionRow);
+    list.appendChild(card);
+  }
+  container.appendChild(list);
+}
+
+function formatPaperDate(value, withTime = false) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '날짜 없음';
+  return new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+    ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {})
+  }).format(date);
+}
+
+function renderPaperPositions(documentRef, container, state, canTrade, quoteFor, onSell) {
+  container.replaceChildren();
+  const positions = calculatePaperPositions(state?.trades || []);
+  if (!positions.length) {
+    addTextElement(documentRef, container, 'p', 'empty-state', '아직 열린 모의 포지션이 없습니다.');
+    return;
+  }
+  const list = documentRef.createElement('div');
+  list.className = 'paper-card-list';
+  for (const position of positions) {
+    const card = documentRef.createElement('article');
+    card.className = 'paper-card';
+    const top = documentRef.createElement('div');
+    top.className = 'signal-top';
+    addTextElement(documentRef, top, 'span', 'signal-name', position.ticker);
+    addTextElement(documentRef, top, 'span', 'signal-action', `${position.market === 'KR' ? '한국' : '미국'} · ${position.quantity.toLocaleString()}주`);
+    card.appendChild(top);
+    addTextElement(documentRef, card, 'p', 'signal-strategy', PAPER_STRATEGY_LABELS[position.strategyKey] || position.strategyKey);
+    const currency = paperCurrency(position.market);
+    addTextElement(documentRef, card, 'p', 'signal-detail', `평균 모의 매입가 ${paperPriceText(position.averageCost, currency)} · 실현 손익 ${paperPnlText(position.realizedPnl, currency)}`);
+    const quote = quoteFor(position);
+    if (quote) {
+      const unrealized = (quote.price - position.averageCost) * position.quantity;
+      addTextElement(documentRef, card, 'p', 'signal-detail', `최근 종가 ${paperPriceText(quote.price, currency)} · 평가 손익 ${paperPnlText(unrealized, currency)} · 기준일 ${quote.date}`);
+      if (quote.action === 'SELL') addTextElement(documentRef, card, 'p', 'signal-timing', `현재 전략 매도 조건: ${quote.timing || '매도 신호'}`);
+    } else {
+      addTextElement(documentRef, card, 'p', 'signal-basis', '최신 종가 평가를 사용할 수 없습니다. 매도 기록 시 모의 체결가를 직접 입력하세요.');
+    }
+    const actionRow = documentRef.createElement('div');
+    actionRow.className = 'paper-action-row';
+    const button = addTextElement(documentRef, actionRow, 'button', 'paper-action-button paper-sell-button', '모의 매도 기록');
+    button.type = 'button';
+    button.disabled = !canTrade;
+    button.addEventListener('click', () => onSell({
+      market: position.market, ticker: position.ticker, strategyKey: position.strategyKey,
+      strategyLabel: PAPER_STRATEGY_LABELS[position.strategyKey] || position.strategyKey,
+      signalDate: quote?.date || marketLocalDate(position.market),
+      timing: quote?.timing || '', referencePrice: quote?.price ?? null, quantity: position.quantity
+    }));
+    card.appendChild(actionRow);
+    list.appendChild(card);
+  }
+  container.appendChild(list);
+}
+
+function renderPaperHistory(documentRef, container, trades) {
+  container.replaceChildren();
+  if (!trades.length) {
+    addTextElement(documentRef, container, 'p', 'empty-state', '아직 기록된 모의 거래가 없습니다.');
+    return;
+  }
+  const list = documentRef.createElement('div');
+  list.className = 'paper-card-list';
+  for (const trade of [...trades].reverse().slice(0, 50)) {
+    const card = documentRef.createElement('article');
+    card.className = 'paper-history-row';
+    const currency = paperCurrency(trade.market);
+    const title = `${trade.side === 'BUY' ? '모의 매수' : '모의 매도'} · ${trade.ticker}`;
+    addTextElement(documentRef, card, 'strong', 'paper-history-title', title);
+    addTextElement(documentRef, card, 'span', 'paper-history-detail', `${trade.market === 'KR' ? '한국' : '미국'} · ${PAPER_STRATEGY_LABELS[trade.strategyKey] || trade.strategyKey} · ${trade.quantity.toLocaleString()}주 × ${paperPriceText(trade.price, currency)}`);
+    addTextElement(documentRef, card, 'span', 'paper-history-detail', `${formatPaperDate(trade.recordedAt, true)} · 신호 기준일 ${trade.signalDate}`);
+    list.appendChild(card);
+  }
+  container.appendChild(list);
+}
+
 function friendlyMessage(error) {
   const messages = {
     'invalid-password': '비밀번호는 UTF-8 기준 1,024바이트 이하여야 합니다.',
@@ -675,7 +861,7 @@ function friendlyMessage(error) {
   return messages[error?.code] || '요청을 완료하지 못했습니다.';
 }
 
-export function mountDashboard(documentRef = globalThis.document, client = createPrivateSignalsClient()) {
+export function mountDashboard(documentRef = globalThis.document, client = createPrivateSignalsClient(), paperStorageOverride = null) {
   const $ = (id) => documentRef.getElementById(id);
   const pageTitle = $('page-title');
   const marketTabUS = $('market-tab-us');
@@ -713,6 +899,25 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   const krHeldTickers = $('kr-held-tickers');
   const krConditionalSellState = $('kr-conditional-sell-state');
   const krConditionalSellResults = $('kr-conditional-sell-results');
+  const paperPanel = $('paper-panel');
+  const paperStatusPill = $('paper-status-pill');
+  const paperPeriod = $('paper-period');
+  const paperStateLabel = $('paper-state');
+  const paperPerformance = $('paper-performance');
+  const paperStartButton = $('paper-start-button');
+  const paperUSRecommendations = $('paper-us-recommendations');
+  const paperKRRecommendations = $('paper-kr-recommendations');
+  const paperPositions = $('paper-positions');
+  const paperHistory = $('paper-history');
+  const paperTradeDialog = $('paper-trade-dialog');
+  const paperDialogTitle = $('paper-dialog-title');
+  const paperDialogContext = $('paper-dialog-context');
+  const paperQuantity = $('paper-quantity');
+  const paperPrice = $('paper-price');
+  const paperPriceHint = $('paper-price-hint');
+  const paperTradeCancel = $('paper-trade-cancel');
+  const paperTradeSubmit = $('paper-trade-submit');
+  const paperDialogError = $('paper-dialog-error');
   const strategyControls = US_STRATEGIES.map(({ key }) => ({ key, input: $(`filter-${key}`), count: $(`count-${key}`) }));
   let requestSequence = 0;
   let activeController = null;
@@ -723,6 +928,10 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   let loadedKoreanFreshness = false;
   let loginPending = false;
   let activeMarket = 'us';
+  let paperStore = null;
+  let paperLedger = null;
+  let paperStorageError = '';
+  let paperTradeDraft = null;
 
   const showMarket = (market) => {
     activeMarket = market === 'kr' ? 'kr' : 'us';
@@ -734,6 +943,191 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     marketPanelUS.hidden = !isUS;
     marketPanelKR.hidden = isUS;
     pageTitle.textContent = isUS ? '미국 시그널' : '한국 데이터';
+  };
+
+  const getPaperStorage = () => {
+    if (paperStorageOverride) return paperStorageOverride;
+    try { return globalThis.localStorage; } catch { return null; }
+  };
+
+  const ensurePaperLedger = () => {
+    if (!client.isAuthenticated()) return false;
+    if (paperLedger) return true;
+    try {
+      paperStore = getPaperStorage();
+      paperLedger = readPaperState(paperStore);
+      paperStorageError = '';
+      return true;
+    } catch (error) {
+      paperStore = null;
+      paperLedger = null;
+      paperStorageError = error instanceof PaperTradingError && error.code === 'invalid-storage'
+        ? '이 브라우저의 모의 거래 데이터 형식을 읽을 수 없습니다.'
+        : '이 브라우저에서 모의 거래를 저장할 수 없습니다.';
+      return false;
+    }
+  };
+
+  const quoteForPosition = (position) => {
+    if (position.market === 'KR') {
+      if (!loadedKoreanFreshness || !loadedKoreanSnapshot) return null;
+      const row = loadedKoreanSnapshot.rows.find((item) => item.ticker === position.ticker);
+      return row ? { price: row.close, action: row.action, date: row.date, timing: row.timing } : null;
+    }
+    if (!loadedFreshness || !loadedSnapshot) return null;
+    const section = loadedSnapshot.strategies[position.strategyKey];
+    if (section?.state !== 'available') return null;
+    const row = section.rows.find((item) => firstText(item, ['ticker', 'symbol', 'code']).toUpperCase() === position.ticker);
+    const price = row?.close ?? row?.price;
+    if (!row || typeof price !== 'number' || !Number.isFinite(price) || price <= 0) return null;
+    return {
+      price, action: scalarText(row.action).toUpperCase(),
+      date: loadedSnapshot.as_of, timing: firstText(row, ['timing', 'next_step'])
+    };
+  };
+
+  const renderPaperPanel = () => {
+    if (!client.isAuthenticated()) {
+      paperPanel.hidden = true;
+      return;
+    }
+    paperPanel.hidden = false;
+    if (!ensurePaperLedger()) {
+      paperStatusPill.textContent = '저장 불가';
+      paperStatusPill.dataset.state = 'warning';
+      paperPeriod.textContent = '모의 장부 저장을 사용할 수 없습니다.';
+      paperStartButton.disabled = true;
+      paperStateLabel.textContent = paperStorageError;
+      paperStateLabel.dataset.state = 'error';
+      paperPerformance.replaceChildren();
+      renderPaperRecommendations(documentRef, paperUSRecommendations, 'US', [], false, () => {}, !loadedFreshness);
+      renderPaperRecommendations(documentRef, paperKRRecommendations, 'KR', [], false, () => {}, !loadedKoreanFreshness);
+      renderPaperPositions(documentRef, paperPositions, emptyPaperState(), false, quoteForPosition, () => {});
+      renderPaperHistory(documentRef, paperHistory, []);
+      return;
+    }
+
+    const now = new Date();
+    const trial = paperTrialStatus(paperLedger, now);
+    const canTrade = trial.active;
+    paperStatusPill.textContent = !trial.started ? '시작 전' : trial.active ? '진행 중' : '기간 종료';
+    paperStatusPill.dataset.state = trial.active ? 'success' : trial.expired ? 'warning' : 'neutral';
+    paperStartButton.hidden = trial.started;
+    paperStartButton.disabled = trial.started;
+    paperPeriod.textContent = trial.started
+      ? `${formatPaperDate(paperLedger.trial.startedAt)} 시작 · ${formatPaperDate(paperLedger.trial.endsAt)} 종료`
+      : '시작 버튼을 누르면 오늘부터 한 달간 기록할 수 있습니다.';
+    paperStateLabel.textContent = !trial.started
+      ? '기간 시작 전입니다. 시작 버튼을 누른 뒤 모의 거래를 기록하세요.'
+      : trial.active
+        ? `모의투자 진행 중 · 기록 ${paperLedger.trades.length}건 · 약 ${Math.ceil(trial.remainingMs / 86_400_000)}일 남음`
+        : `모의투자 기간이 끝났습니다. ${paperLedger.trades.length}건의 기존 기록은 이 브라우저에 남아 있습니다.`;
+    paperStateLabel.dataset.state = trial.expired ? 'warning' : trial.active ? 'success' : 'info';
+
+    paperPerformance.replaceChildren();
+    for (const market of ['US', 'KR']) {
+      const currency = paperCurrency(market);
+      const realized = calculatePaperRealizedPnl(paperLedger.trades, market);
+      const openPositions = calculatePaperPositions(paperLedger.trades).filter((position) => position.market === market);
+      const unrealized = openPositions.reduce((total, position) => {
+        const quote = quoteForPosition(position);
+        return total + (quote ? (quote.price - position.averageCost) * position.quantity : 0);
+      }, 0);
+      const card = documentRef.createElement('div');
+      card.className = 'paper-performance-card';
+      addTextElement(documentRef, card, 'strong', '', market === 'KR' ? '한국 · KRW' : '미국 · USD');
+      addTextElement(documentRef, card, 'span', '', `실현 ${paperPnlText(realized, currency)}`);
+      addTextElement(documentRef, card, 'span', '', `평가 ${paperPnlText(unrealized, currency)}${openPositions.length && !openPositions.some((position) => quoteForPosition(position)) ? ' · 최신 종가 미반영' : ''}`);
+      paperPerformance.appendChild(card);
+    }
+
+    const candidates = collectPaperRecommendations(loadedSnapshot, loadedFreshness, loadedKoreanSnapshot, loadedKoreanFreshness);
+    renderPaperRecommendations(documentRef, paperUSRecommendations, 'US', candidates.us, canTrade,
+      (item) => openPaperTrade({ ...item, side: 'BUY', quantity: 1 }), !loadedFreshness);
+    renderPaperRecommendations(documentRef, paperKRRecommendations, 'KR', candidates.kr, canTrade,
+      (item) => openPaperTrade({ ...item, side: 'BUY', quantity: 1 }), !loadedKoreanFreshness);
+    renderPaperPositions(documentRef, paperPositions, paperLedger, canTrade, quoteForPosition,
+      (item) => openPaperTrade({ ...item, side: 'SELL' }));
+    renderPaperHistory(documentRef, paperHistory, paperLedger.trades);
+  };
+
+  const openPaperTrade = (draft) => {
+    if (!ensurePaperLedger()) {
+      setStatus(paperStateLabel, paperStorageError, 'error');
+      return;
+    }
+    if (!paperTrialStatus(paperLedger).active) {
+      setStatus(paperStateLabel, paperLedger.trial ? '모의투자 기간이 끝나 거래를 추가할 수 없습니다.' : '먼저 한 달 모의투자를 시작하세요.', 'warning');
+      return;
+    }
+    const referencePrice = Number.isFinite(draft.referencePrice) ? draft.referencePrice : draft.price;
+    paperTradeDraft = { ...draft, referencePrice };
+    const marketLabel = draft.market === 'KR' ? '한국' : '미국';
+    const sideLabel = draft.side === 'BUY' ? '모의 매수' : '모의 매도';
+    paperDialogTitle.textContent = `${sideLabel} 확인`;
+    paperDialogContext.textContent = `${marketLabel} ${draft.ticker} · ${draft.strategyLabel} · 신호 기준일 ${draft.signalDate}${draft.timing ? ` · 추천 타이밍: ${draft.timing}` : ''}`;
+    paperQuantity.value = String(draft.quantity || 1);
+    paperPrice.value = Number.isFinite(referencePrice) && referencePrice > 0 ? String(referencePrice) : '';
+    paperPriceHint.textContent = Number.isFinite(referencePrice) && referencePrice > 0
+      ? `최근 종가 ${paperPriceText(referencePrice, draft.currency || paperCurrency(draft.market))}가 기본값입니다. 실시간 호가가 아니므로 모의 체결가를 직접 확인·수정하세요.`
+      : '최근 종가를 불러올 수 없습니다. 모의 체결가를 직접 입력하세요.';
+    paperTradeSubmit.textContent = `${sideLabel} 기록`;
+    paperDialogError.hidden = true;
+    paperTradeDialog.hidden = false;
+  };
+
+  const closePaperTradeDialog = () => {
+    paperTradeDialog.hidden = true;
+    paperTradeDraft = null;
+    paperDialogError.hidden = true;
+  };
+
+  const onPaperStart = () => {
+    if (!ensurePaperLedger()) {
+      renderPaperPanel();
+      return;
+    }
+    try {
+      paperLedger = writePaperState(paperStore, startPaperTrial(paperLedger, new Date()));
+      renderPaperPanel();
+    } catch {
+      paperStorageError = '모의투자 시작 기록을 저장하지 못했습니다.';
+      renderPaperPanel();
+    }
+  };
+
+  const onPaperSubmit = () => {
+    if (!client.isAuthenticated() || !paperTradeDraft || !ensurePaperLedger()) return;
+    const quantity = Number(paperQuantity.value);
+    const price = Number(paperPrice.value);
+    const signalDate = /^\d{4}-\d{2}-\d{2}$/.test(paperTradeDraft.signalDate || '')
+      ? paperTradeDraft.signalDate : marketLocalDate(paperTradeDraft.market);
+    try {
+      const side = paperTradeDraft.side;
+      const next = addPaperTrade(paperLedger, {
+        market: paperTradeDraft.market,
+        ticker: paperTradeDraft.ticker,
+        strategyKey: paperTradeDraft.strategyKey,
+        side: paperTradeDraft.side,
+        quantity,
+        price,
+        signalDate
+      }, new Date());
+      paperLedger = writePaperState(paperStore, next);
+      closePaperTradeDialog();
+      renderPaperPanel();
+      setStatus(paperStateLabel, `${side === 'SELL' ? '모의 매도' : '모의 매수'}를 기록했습니다.`, 'success');
+    } catch (error) {
+      const message = error instanceof PaperTradingError && error.code === 'oversell'
+        ? '보유 모의 수량보다 많이 매도할 수 없습니다.'
+        : error instanceof PaperTradingError && error.code === 'max-holdings'
+          ? '국내 EMA/MOM의 모의 보유 한도는 5종목입니다.'
+        : error instanceof PaperTradingError && error.code === 'trial-expired'
+          ? '모의투자 기간이 끝나 새 거래를 기록할 수 없습니다.'
+          : '수량·가격 또는 브라우저 저장 상태를 확인해 주세요.';
+      paperDialogError.textContent = message;
+      paperDialogError.hidden = false;
+    }
   };
 
   const syncAuth = () => {
@@ -788,6 +1182,14 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     krConditionalSellState.dataset.state = 'info';
     krConditionalSellResults.replaceChildren();
     krConditionalSellResults.hidden = true;
+    paperPanel.hidden = true;
+    paperUSRecommendations.replaceChildren();
+    paperKRRecommendations.replaceChildren();
+    paperPositions.replaceChildren();
+    paperHistory.replaceChildren();
+    paperPerformance.replaceChildren();
+    paperTradeDialog.hidden = true;
+    paperTradeDraft = null;
     for (const control of strategyControls) {
       control.count.textContent = '—';
       control.count.dataset.state = 'neutral';
@@ -887,6 +1289,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
         setStatus(krConditionalSellState, '한국 스냅샷을 불러온 뒤 확인할 수 있습니다.', 'warning');
         statusParts.push(`한국: ${friendlyMessage(krResult.reason)}`);
       }
+      renderPaperPanel();
       setStatus(status, statusParts.join(' · '), hasError ? 'warning' : allFresh ? 'success' : 'error');
     } catch (error) {
       if (sequence !== requestSequence) return;
@@ -895,6 +1298,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
         client.clear();
         syncAuth();
       }
+      if (client.isAuthenticated()) renderPaperPanel();
       setStatus(status, friendlyMessage(error), 'error');
     } finally {
       if (sequence === requestSequence) {
@@ -946,6 +1350,9 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     resetFilters();
     showMarket('us');
     clearRenderedData();
+    paperLedger = null;
+    paperStore = null;
+    paperStorageError = '';
     syncAuth();
     setStatus(status, '로그아웃했으며 표시된 스냅샷을 지웠습니다.', 'info');
   };
@@ -959,6 +1366,9 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
       resetFilters();
       showMarket('us');
       clearRenderedData();
+      paperLedger = null;
+      paperStore = null;
+      paperStorageError = '';
       setStatus(status, '서버 세션이 만료되었습니다. 비공개 데이터를 불러오려면 다시 로그인하세요.', 'error');
     }
   };
@@ -982,6 +1392,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   };
   const onSelectUS = () => showMarket('us');
   const onSelectKR = () => showMarket('kr');
+  const onPaperCancel = () => closePaperTradeDialog();
 
   form.addEventListener('submit', onSubmit);
   marketTabUS.addEventListener('click', onSelectUS);
@@ -992,6 +1403,9 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   for (const control of strategyControls) control.input.addEventListener('change', onFilterChange);
   heldTickers?.addEventListener('input', onHeldTickersInput);
   krHeldTickers?.addEventListener('input', onKoreanHeldTickersInput);
+  paperStartButton?.addEventListener('click', onPaperStart);
+  paperTradeSubmit?.addEventListener('click', onPaperSubmit);
+  paperTradeCancel?.addEventListener('click', onPaperCancel);
   globalThis.addEventListener?.('private-signals-auth-change', onAuthChange);
   globalThis.addEventListener?.('pagehide', () => {
     requestSequence += 1;
@@ -1001,6 +1415,9 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     resetFilters();
     showMarket('us');
     clearRenderedData();
+    paperLedger = null;
+    paperStore = null;
+    paperStorageError = '';
   }, { once: true });
   showMarket(activeMarket);
   syncAuth();
@@ -1015,6 +1432,9 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     for (const control of strategyControls) control.input.removeEventListener('change', onFilterChange);
     heldTickers?.removeEventListener('input', onHeldTickersInput);
     krHeldTickers?.removeEventListener('input', onKoreanHeldTickersInput);
+    paperStartButton?.removeEventListener('click', onPaperStart);
+    paperTradeSubmit?.removeEventListener('click', onPaperSubmit);
+    paperTradeCancel?.removeEventListener('click', onPaperCancel);
   } };
 }
 

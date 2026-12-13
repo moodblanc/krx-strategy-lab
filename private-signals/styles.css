@@ -101,6 +101,28 @@ input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; margin: 0;
 .empty-state { color: var(--muted); }
 .page-footer { padding: 18px 3px 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
 .page-footer p { margin: 0 0 5px; }
+.paper-panel { margin: 14px 0; }
+.paper-panel h3 { margin: 18px 0 7px; font-size: 1rem; }
+.paper-market-title { margin: 14px 0 8px; color: var(--green); font-size: .9rem; }
+.paper-list, .paper-card-list { display: grid; gap: 8px; margin-top: 9px; }
+.paper-card { min-width: 0; padding: 12px; border: 1px solid #e4ebe5; border-radius: 13px; background: #fbfdfb; }
+.paper-action-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.paper-action-button { min-height: 42px; padding: 0 14px; font-size: .84rem; }
+.paper-sell-button { background: #8f3d37; }
+.signal-timing { margin: 7px 0 0; color: #315f4d; font-size: .79rem; line-height: 1.45; overflow-wrap: anywhere; }
+.paper-performance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.paper-performance-card { display: grid; gap: 5px; padding: 11px; border: 1px solid var(--line); border-radius: 12px; background: #f7faf7; font-size: .78rem; line-height: 1.4; overflow-wrap: anywhere; }
+.paper-performance-card strong { color: var(--green); }
+.paper-history-row { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid #e4ebe5; border-radius: 12px; background: #fbfdfb; }
+.paper-history-title { font-size: .86rem; }
+.paper-history-detail { color: var(--muted); font-size: .75rem; line-height: 1.4; overflow-wrap: anywhere; }
+.paper-dialog-backdrop { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 18px; background: rgb(18 31 25 / 55%); }
+.paper-dialog-backdrop[hidden] { display: none; }
+.paper-dialog { width: min(100%, 440px); max-height: min(90dvh, 720px); overflow: auto; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: #fff; box-shadow: 0 18px 60px rgb(0 0 0 / 20%); }
+.paper-dialog h2 { margin-bottom: 9px; }
+.paper-dialog label { margin-top: 13px; }
+.paper-dialog .action-row { justify-content: flex-end; }
+.paper-dialog-error { color: var(--red); }
 
 @media (min-width: 640px) {
   .page-shell { width: min(100% - 40px, 920px); padding-top: 34px; }
@@ -108,5 +130,6 @@ input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; margin: 0;
   .status-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .strategy-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .checkbox-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .paper-card-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .strategy-panel { height: 100%; }
 }
