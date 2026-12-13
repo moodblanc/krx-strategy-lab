@@ -135,17 +135,17 @@
         </div>
         <span class="pill" data-state="warning">신호 표시 중단</span>
       </div>
-      <p class="strategy-state">최신 KRX 데이터를 확인할 수 없어 한국 종목·가격·매매 신호를 표시하지 않습니다.</p>
+      <p class="strategy-state">2026-12-13 KRX 조회는 성공했지만 저장소 반영이 충돌로 실패했습니다. 저장소에 반영된 최신 데이터는 2026-12-10 기준이며, 새 데이터가 반영될 때까지 한국 종목·가격·매매 신호를 숨깁니다.</p>
       <div class="status-grid" aria-label="한국 데이터 검증 상태">
         <article class="status-card">
-          <span class="card-label">마지막 확인 가능 KRX 데이터</span>
+          <span class="card-label">저장소에 반영된 마지막 KRX 데이터</span>
           <strong data-state="warning">기준일 2026-12-10</strong>
-          <span class="card-detail">이 날짜의 자료는 최신 신호가 아니므로 후보 목록에 사용하지 않습니다.</span>
+          <span class="card-detail">2026-12-13 조회는 성공했지만, 해당 실행의 스냅샷은 저장소에 반영되지 않았습니다.</span>
         </article>
         <article class="status-card">
-          <span class="card-label">최근 데이터 조회</span>
-          <strong data-state="warning">HTTP 403</strong>
-          <span class="card-detail">새 KRX 데이터 접근 요청이 거부되어 갱신된 스냅샷을 확인하지 못했습니다.</span>
+          <span class="card-label">최근 실행 · 2026-12-13</span>
+          <strong data-state="warning">조회 성공 · 저장 충돌</strong>
+          <span class="card-detail">미국 시그널 workflow가 먼저 main에 커밋해 KRX push가 fetch first로 거절됐습니다. 다음 실행부터 공통 잠금과 안전 재시도를 적용합니다.</span>
         </article>
         <article class="status-card">
           <span class="card-label">KRX E 전략</span>
