@@ -179,7 +179,7 @@ function isIsoDate(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-export function decodeFileEnvelope(envelope) {
+function decodeFilePayload(envelope) {
   if (!isPlainObject(envelope) || envelope.type !== 'file' || envelope.encoding !== 'base64' || typeof envelope.content !== 'string') {
     throw safeError('invalid-content');
   }
@@ -190,11 +190,20 @@ export function decodeFileEnvelope(envelope) {
     if (error instanceof DashboardError) throw error;
     throw safeError('invalid-content');
   }
-  return normalizeSnapshot(payload);
+  return payload;
+}
+
+export function decodeFileEnvelope(envelope) {
+  return normalizeSnapshot(decodeFilePayload(envelope));
 }
 
 function decodeUsSnapshotResponse(payload) {
   return isPlainObject(payload) && payload.type === 'file' ? decodeFileEnvelope(payload) : normalizeSnapshot(payload);
+}
+
+function decodeKoreanSnapshotResponse(payload) {
+  const snapshot = isPlainObject(payload) && payload.type === 'file' ? decodeFilePayload(payload) : payload;
+  return normalizeKoreanSnapshot(snapshot);
 }
 
 export function createPrivateSignalsClient(fetchImpl = globalThis.fetch) {
@@ -260,7 +269,7 @@ export function createPrivateSignalsClient(fetchImpl = globalThis.fetch) {
     }
   };
   const fetchLatest = ({ signal } = {}) => fetchPath(SNAPSHOT_PATH, decodeUsSnapshotResponse, signal);
-  const fetchKoreanLatest = ({ signal } = {}) => fetchPath(KR_SNAPSHOT_PATH, normalizeKoreanSnapshot, signal);
+  const fetchKoreanLatest = ({ signal } = {}) => fetchPath(KR_SNAPSHOT_PATH, decodeKoreanSnapshotResponse, signal);
 
   const clearForPageHide = () => clear();
   globalThis.addEventListener?.('pagehide', clearForPageHide, { once: true });
