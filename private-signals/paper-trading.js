@@ -117,11 +117,17 @@ function calculatePaperLedger(trades = []) {
         strategyKey: trade.strategyKey,
         quantity: 0,
         averageCost: 0,
-        realizedPnl: 0
+        realizedPnl: 0,
+        firstBuyAt: null,
+        firstBuyPrice: null
       };
       positions.set(key, position);
     }
     if (trade.side === 'BUY') {
+      if (position.quantity === 0) {
+        position.firstBuyAt = trade.recordedAt;
+        position.firstBuyPrice = trade.price;
+      }
       const newQuantity = position.quantity + trade.quantity;
       position.averageCost = ((position.averageCost * position.quantity) + trade.price * trade.quantity) / newQuantity;
       position.quantity = newQuantity;
@@ -129,7 +135,11 @@ function calculatePaperLedger(trades = []) {
       if (trade.quantity > position.quantity) fail('invalid-storage');
       position.realizedPnl += (trade.price - position.averageCost) * trade.quantity;
       position.quantity -= trade.quantity;
-      if (!position.quantity) position.averageCost = 0;
+      if (!position.quantity) {
+        position.averageCost = 0;
+        position.firstBuyAt = null;
+        position.firstBuyPrice = null;
+      }
     }
   }
   return [...positions.values()];
@@ -137,6 +147,12 @@ function calculatePaperLedger(trades = []) {
 
 export function calculatePaperPositions(trades = []) {
   return calculatePaperLedger(trades).filter((position) => position.quantity > 0);
+}
+
+export function calculatePaperFirstBuyReturnPct(firstBuyPrice, currentPrice) {
+  if (!Number.isFinite(firstBuyPrice) || firstBuyPrice <= 0
+      || !Number.isFinite(currentPrice) || currentPrice <= 0) return null;
+  return ((currentPrice - firstBuyPrice) / firstBuyPrice) * 100;
 }
 
 export function calculatePaperRealizedPnl(trades = [], market = null) {

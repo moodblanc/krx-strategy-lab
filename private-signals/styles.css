@@ -109,6 +109,11 @@ input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; margin: 0;
 .paper-action-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .paper-action-button { min-height: 42px; padding: 0 14px; font-size: .84rem; }
 .paper-sell-button { background: #8f3d37; }
+.paper-return-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 9px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: #f2f7f3; font-size: .8rem; }
+.paper-return-value { flex: 0 0 auto; font-size: 1.12rem; font-weight: 850; }
+.paper-return-value[data-state="success"] { color: var(--green); }
+.paper-return-value[data-state="warning"] { color: var(--red); }
+.paper-return-unavailable { margin: 8px 0 0; color: var(--red); font-size: .78rem; line-height: 1.45; }
 .signal-timing { margin: 7px 0 0; color: #315f4d; font-size: .79rem; line-height: 1.45; overflow-wrap: anywhere; }
 .paper-performance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .paper-performance-card { display: grid; gap: 5px; padding: 11px; border: 1px solid var(--line); border-radius: 12px; background: #f7faf7; font-size: .78rem; line-height: 1.4; overflow-wrap: anywhere; }

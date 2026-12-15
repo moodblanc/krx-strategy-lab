@@ -1,7 +1,7 @@
 import { assessMarketDataFreshness } from './freshness.js';
 import {
   addPaperTrade, calculatePaperPositions, calculatePaperRealizedPnl, emptyPaperState, PaperTradingError,
-  paperTrialStatus, readPaperState, startPaperTrial, writePaperState
+  calculatePaperFirstBuyReturnPct, paperTrialStatus, readPaperState, startPaperTrial, writePaperState
 } from './paper-trading.js';
 
 export const WORKER_ORIGIN = 'https://krx-worker-password-prototype.dydgml5522.workers.dev';
@@ -700,6 +700,12 @@ function paperPnlText(value, currency) {
     : `${sign}USD ${amount.toLocaleString('en-US', { maximumFractionDigits: 4 })}`;
 }
 
+function paperReturnText(value) {
+  if (!Number.isFinite(value)) return '미표시';
+  const sign = value < 0 ? '−' : value > 0 ? '+' : '';
+  return `${sign}${Math.abs(value).toFixed(1)}%`;
+}
+
 export function collectPaperRecommendations(usSnapshot, usFresh, krSnapshot, krFresh) {
   const us = [];
   const kr = [];
@@ -800,13 +806,34 @@ function renderPaperPositions(documentRef, container, state, canTrade, quoteFor,
     addTextElement(documentRef, card, 'p', 'signal-strategy', PAPER_STRATEGY_LABELS[position.strategyKey] || position.strategyKey);
     const currency = paperCurrency(position.market);
     addTextElement(documentRef, card, 'p', 'signal-detail', `평균 모의 매입가 ${paperPriceText(position.averageCost, currency)} · 실현 손익 ${paperPnlText(position.realizedPnl, currency)}`);
-    const quote = quoteFor(position);
+    const entryDate = position.firstBuyAt ? formatPaperDate(position.firstBuyAt) : '날짜 없음';
+    const entryPrice = paperPriceText(position.firstBuyPrice, currency) || '가격 없음';
+    addTextElement(documentRef, card, 'p', 'paper-entry-detail', `최초 매수일 ${entryDate} · 최초 매수가 ${entryPrice}`);
+    const quoteState = quoteFor(position);
+    const quote = quoteState?.state === 'available' ? quoteState : null;
     if (quote) {
+      const returnPct = calculatePaperFirstBuyReturnPct(position.firstBuyPrice, quote.price);
+      const returnCard = documentRef.createElement('div');
+      returnCard.className = 'paper-return-card';
+      addTextElement(documentRef, returnCard, 'span', 'paper-return-label', '최초 매수가 대비');
+      const returnValue = addTextElement(documentRef, returnCard, 'strong', 'paper-return-value', paperReturnText(returnPct));
+      returnValue.dataset.state = returnPct === null ? 'neutral' : returnPct > 0 ? 'success' : returnPct < 0 ? 'warning' : 'neutral';
+      card.appendChild(returnCard);
+      if (returnPct === null) addTextElement(documentRef, card, 'p', 'paper-return-unavailable', '최초 매수 기록을 확인할 수 없어 수익률을 계산하지 않았습니다.');
+      const sourceLabel = position.market === 'US' ? '미국 무료 SIP 최신 완료 일봉(장 마감 30분 후)' : '최신 검증 KRX 종가';
       const unrealized = (quote.price - position.averageCost) * position.quantity;
-      addTextElement(documentRef, card, 'p', 'signal-detail', `최근 종가 ${paperPriceText(quote.price, currency)} · 평가 손익 ${paperPnlText(unrealized, currency)} · 기준일 ${quote.date}`);
+      addTextElement(documentRef, card, 'p', 'signal-detail', `${sourceLabel} ${paperPriceText(quote.price, currency)} · 평균단가 기준 평가 손익 ${paperPnlText(unrealized, currency)} · 기준일 ${quote.date}`);
       if (quote.action === 'SELL') addTextElement(documentRef, card, 'p', 'signal-timing', `현재 전략 매도 조건: ${quote.timing || '매도 신호'}`);
     } else {
-      addTextElement(documentRef, card, 'p', 'signal-basis', '최신 종가 평가를 사용할 수 없습니다. 매도 기록 시 모의 체결가를 직접 입력하세요.');
+      const marketLabel = position.market === 'US' ? '미국' : '한국';
+      const unavailableMessage = quoteState?.state === 'stale'
+        ? `${marketLabel} 시세가 오래됨${quoteState.date ? ` · 마지막 스냅샷 ${quoteState.date}` : ''} · 수익률 미표시`
+        : quoteState?.state === 'conflict'
+          ? `${marketLabel} 전략 간 최신 가격이 일치하지 않아 수익률 미표시`
+          : quoteState?.state === 'missing'
+            ? `최신 ${marketLabel} 스냅샷에 이 보유 종목의 가격이 없어 수익률 미표시`
+            : `최신 ${marketLabel} 시세를 불러오지 못해 수익률 미표시`;
+      addTextElement(documentRef, card, 'p', 'paper-return-unavailable', unavailableMessage);
     }
     const actionRow = documentRef.createElement('div');
     actionRow.className = 'paper-action-row';
@@ -816,7 +843,7 @@ function renderPaperPositions(documentRef, container, state, canTrade, quoteFor,
     button.addEventListener('click', () => onSell({
       market: position.market, ticker: position.ticker, strategyKey: position.strategyKey,
       strategyLabel: PAPER_STRATEGY_LABELS[position.strategyKey] || position.strategyKey,
-      signalDate: quote?.date || marketLocalDate(position.market),
+      signalDate: quote?.date || quoteState?.date || marketLocalDate(position.market),
       timing: quote?.timing || '', referencePrice: quote?.price ?? null, quantity: position.quantity
     }));
     card.appendChild(actionRow);
@@ -970,19 +997,34 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
 
   const quoteForPosition = (position) => {
     if (position.market === 'KR') {
-      if (!loadedKoreanFreshness || !loadedKoreanSnapshot) return null;
+      if (!loadedKoreanSnapshot) return { state: 'unavailable', market: 'KR' };
+      if (!loadedKoreanFreshness) return { state: 'stale', market: 'KR', date: loadedKoreanSnapshot.as_of };
       const row = loadedKoreanSnapshot.rows.find((item) => item.ticker === position.ticker);
-      return row ? { price: row.close, action: row.action, date: row.date, timing: row.timing } : null;
+      return row
+        ? { state: 'available', market: 'KR', price: row.close, action: row.action, date: row.date, timing: row.timing }
+        : { state: 'missing', market: 'KR', date: loadedKoreanSnapshot.as_of };
     }
-    if (!loadedFreshness || !loadedSnapshot) return null;
-    const section = loadedSnapshot.strategies[position.strategyKey];
-    if (section?.state !== 'available') return null;
-    const row = section.rows.find((item) => firstText(item, ['ticker', 'symbol', 'code']).toUpperCase() === position.ticker);
-    const price = row?.close ?? row?.price;
-    if (!row || typeof price !== 'number' || !Number.isFinite(price) || price <= 0) return null;
+    if (!loadedSnapshot) return { state: 'unavailable', market: 'US' };
+    if (!loadedFreshness) return { state: 'stale', market: 'US', date: loadedSnapshot.as_of };
+    const matches = [];
+    for (const strategy of US_STRATEGIES) {
+      const section = loadedSnapshot.strategies[strategy.key];
+      if (section?.state !== 'available') continue;
+      const row = section.rows.find((item) => firstText(item, ['ticker', 'symbol', 'code']).toUpperCase() === position.ticker);
+      const price = row?.close ?? row?.price;
+      if (!row || typeof price !== 'number' || !Number.isFinite(price) || price <= 0) continue;
+      matches.push({ strategy, row, price });
+    }
+    if (!matches.length) return { state: 'missing', market: 'US', date: loadedSnapshot.as_of };
+    if (new Set(matches.map(({ price }) => price)).size !== 1) {
+      return { state: 'conflict', market: 'US', date: loadedSnapshot.as_of };
+    }
+    const preferred = matches.find(({ strategy }) => strategy.key === position.strategyKey) || matches[0];
     return {
-      price, action: scalarText(row.action).toUpperCase(),
-      date: loadedSnapshot.as_of, timing: firstText(row, ['timing', 'next_step'])
+      state: 'available', market: 'US', price: matches[0].price,
+      action: preferred.strategy.key === position.strategyKey ? scalarText(preferred.row.action).toUpperCase() : '',
+      date: loadedSnapshot.as_of,
+      timing: preferred.strategy.key === position.strategyKey ? firstText(preferred.row, ['timing', 'next_step']) : ''
     };
   };
 
@@ -1029,15 +1071,20 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
       const currency = paperCurrency(market);
       const realized = calculatePaperRealizedPnl(paperLedger.trades, market);
       const openPositions = calculatePaperPositions(paperLedger.trades).filter((position) => position.market === market);
-      const unrealized = openPositions.reduce((total, position) => {
-        const quote = quoteForPosition(position);
-        return total + (quote ? (quote.price - position.averageCost) * position.quantity : 0);
-      }, 0);
+      const openPositionQuotes = openPositions.map((position) => ({ position, quote: quoteForPosition(position) }));
+      const pricedPositions = openPositionQuotes.filter(({ quote }) => quote?.state === 'available');
+      const allPositionsPriced = pricedPositions.length === openPositions.length;
+      const unrealized = allPositionsPriced
+        ? pricedPositions.reduce((total, { position, quote }) => total + (quote.price - position.averageCost) * position.quantity, 0)
+        : null;
       const card = documentRef.createElement('div');
       card.className = 'paper-performance-card';
       addTextElement(documentRef, card, 'strong', '', market === 'KR' ? '한국 · KRW' : '미국 · USD');
       addTextElement(documentRef, card, 'span', '', `실현 ${paperPnlText(realized, currency)}`);
-      addTextElement(documentRef, card, 'span', '', `평가 ${paperPnlText(unrealized, currency)}${openPositions.length && !openPositions.some((position) => quoteForPosition(position)) ? ' · 최신 종가 미반영' : ''}`);
+      const evaluationText = allPositionsPriced
+        ? `평가 ${paperPnlText(unrealized, currency)}`
+        : `평가 미표시 · 최신 종가 ${pricedPositions.length}/${openPositions.length}건`;
+      addTextElement(documentRef, card, 'span', '', evaluationText);
       paperPerformance.appendChild(card);
     }
 

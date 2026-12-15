@@ -7,8 +7,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://krx-worker-password-prototype.dydgml5522.workers.dev; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light">
   <title>비공개 시그널</title>
-  <link rel="stylesheet" href="./styles.css?v=20261214-paper1">
-  <script type="module" src="./app.js?v=20261215-basic-sip-30m"></script>
+  <link rel="stylesheet" href="./styles.css?v=20261215-paper-return1">
+  <script type="module" src="./app.js?v=20261215-paper-return1"></script>
 </head>
 <body>
   <main class="page-shell">
@@ -58,7 +58,7 @@
         <span id="paper-status-pill" class="pill" data-state="neutral">시작 전</span>
       </div>
       <p id="paper-period" class="strategy-state">로그인 후 모의투자를 시작할 수 있습니다.</p>
-      <p class="help-text">매수·매도는 네가 버튼을 눌러 직접 기록합니다. 기록은 이 기기의 브라우저에만 저장되고 로그인 후에만 이 화면에 표시되며, 다른 기기와 동기화되지 않습니다. 가격 입력은 최근 종가가 기본값이며 실시간 호가가 아닙니다. 모의 체결가로 사용할 가격과 수량을 직접 확인·수정하세요. 수수료·세금은 계산하지 않습니다.</p>
+      <p class="help-text">매수·매도는 네가 버튼을 눌러 직접 기록합니다. 기록은 이 기기의 브라우저에만 저장되고 로그인 후에만 이 화면에 표시되며, 다른 기기와 동기화되지 않습니다. 가격 입력은 미국 무료 SIP의 장 마감 30분 후 최신 완료 일봉 또는 최신 검증 KRX 종가가 기본값이며 실시간 호가가 아닙니다. 모의 체결가로 사용할 가격과 수량을 직접 확인·수정하세요. 수수료·세금은 계산하지 않습니다.</p>
       <div class="action-row">
         <button id="paper-start-button" type="button">한 달 모의투자 시작</button>
       </div>
@@ -71,7 +71,8 @@
         <div id="paper-kr-recommendations" class="paper-list"></div>
       </section>
       <section class="paper-positions-section" aria-labelledby="paper-positions-heading">
-        <h3 id="paper-positions-heading">모의 보유</h3>
+        <h3 id="paper-positions-heading">모의 보유 · 최초 매수 대비 수익률</h3>
+        <p class="help-text">각 열린 보유의 최초 매수일과 첫 체결가를 기준으로 최신 종가와 비교합니다. 시세가 오래됐거나 해당 종목의 최신 가격이 없으면 수익률을 계산하지 않고 상태를 표시합니다. 기존 거래 기록은 이 화면을 그릴 때 변경하지 않습니다.</p>
         <div id="paper-positions" class="paper-list"></div>
       </section>
       <section class="paper-history-section" aria-labelledby="paper-history-heading">
