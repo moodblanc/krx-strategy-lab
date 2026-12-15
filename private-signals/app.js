@@ -1237,15 +1237,15 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
         loadedSnapshot = snapshot;
         loadedCurrency = currency;
         loadedFreshness = isFresh;
-        freshness.textContent = isFresh ? '최신' : '오래됨 — 시그널 표시 안 함';
+        freshness.textContent = isFresh ? '무료 SIP 기준 최신' : '오래됨 — 시그널 표시 안 함';
         freshness.dataset.state = isFresh ? 'success' : 'warning';
         asOf.textContent = `스냅샷 기준일: ${snapshot.as_of}`;
         sourceBasis.textContent = renderSourceBasis(documentRef, snapshot.source);
         freshnessNote.textContent = isFresh
-          ? `미국 시장의 가장 최근 완료 세션 기준일: ${assessment.expectedDate}. 시그널 표시 전에 최신 여부를 이 페이지에서 확인합니다.`
+          ? `미국 장 마감 후 30분이 지난 최신 완료 일봉(${assessment.expectedDate})까지 사용합니다. 당일 미완성 일봉은 포함하지 않습니다.`
           : futureDated
             ? `스냅샷 날짜 ${snapshot.as_of}이(가) 미국 시장 날짜(${marketLocalDate('US')})보다 미래이므로 시그널을 표시하지 않습니다.`
-            : `스냅샷 날짜 ${snapshot.as_of}이(가) 미국 시장의 가장 최근 완료 세션 기준일(${assessment.expectedDate})보다 오래되어 시그널을 표시하지 않습니다.`;
+            : `스냅샷 날짜 ${snapshot.as_of}이(가) 30분 지연된 최신 완료 세션 기준일(${assessment.expectedDate})과 일치하지 않아 시그널을 표시하지 않습니다.`;
         snapshotMeta.hidden = false;
         displayOverlap(documentRef, snapshot, currency, isFresh, strategyFilters, clearFiltersButton,
           overlapCount, overlapState, overlapResults, strategyControls);
@@ -1255,7 +1255,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
         const missingLabels = missing.map(({ label }) => label);
         allFresh = allFresh && isFresh && !missing.length;
         statusParts.push(!isFresh ? '미국 데이터가 오래되어 신호를 숨겼습니다.'
-          : missing.length ? `미국 전략 데이터 부족: ${missingLabels.join(' · ')}` : `미국 ${snapshot.as_of} 최신`);
+          : missing.length ? `미국 전략 데이터 부족: ${missingLabels.join(' · ')}` : `미국 ${snapshot.as_of} 무료 SIP 기준 최신`);
       } else {
         hasError = true;
         allFresh = false;

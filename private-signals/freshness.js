@@ -4,7 +4,7 @@ const MARKET_TIME_ZONES = Object.freeze({
 });
 
 const KRX_PUBLICATION_MINUTES = 8 * 60;
-const US_DAILY_BAR_READY_MINUTES = 16 * 60 + 15;
+const US_DAILY_BAR_READY_MINUTES = 16 * 60 + 30;
 
 function formatDateInZone(now, timeZone) {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -131,8 +131,9 @@ export function expectedLatestSessionDate(market, now = new Date()) {
 export function assessMarketDataFreshness(lastDate, market, now = new Date()) {
   const expectedDate = expectedLatestSessionDate(market, now);
   const validDate = isValidIsoDate(lastDate);
+  const key = String(market || '').toUpperCase();
   return {
-    current: validDate && String(lastDate) >= expectedDate,
+    current: validDate && (key === 'US' ? String(lastDate) === expectedDate : String(lastDate) >= expectedDate),
     expectedDate
   };
 }
