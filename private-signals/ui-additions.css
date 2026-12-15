@@ -1,0 +1,49 @@
+/* Portfolio summary and fundamentals prototype, layered on the existing private dashboard theme. */
+.auth-panel[hidden],
+#dashboard-content[hidden],
+#session-controls[hidden] { display: none !important; }
+.page-header { scroll-margin-top: 88px; }
+.session-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.session-controls button { min-height: 40px; padding: 0 13px; font-size: .82rem; }
+#status { max-width: 780px; }
+
+.paper-summary-note { grid-column: 1 / -1; margin: 0 0 2px; }
+.paper-performance { align-items: stretch; }
+.paper-performance-card.paper-summary-card { gap: 11px; padding: 13px; background: #f6f9f6; }
+.paper-summary-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.paper-summary-head strong { color: var(--ink); font-size: .95rem; }
+.paper-summary-status { padding: 4px 8px; border-radius: 999px; background: #e7f4ee; color: var(--green); font-size: .69rem; font-weight: 800; white-space: nowrap; }
+.paper-summary-status[data-state="warning"] { background: var(--amber-soft); color: var(--amber); }
+.paper-summary-metrics { display: grid; gap: 7px; }
+.paper-summary-metric { display: flex; align-items: baseline; justify-content: space-between; gap: 9px; padding: 7px 0; border-bottom: 1px solid #e1e9e2; }
+.paper-summary-metric:last-child { border-bottom: 0; }
+.paper-summary-label { color: var(--muted); font-size: .76rem; line-height: 1.35; }
+.paper-summary-value { color: var(--ink); font-size: .83rem; font-weight: 800; text-align: right; overflow-wrap: anywhere; }
+.paper-summary-value[data-state="success"] { color: var(--green); }
+.paper-summary-value[data-state="warning"] { color: var(--amber); }
+.paper-summary-date, .paper-summary-reason { margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.45; }
+.paper-summary-reason[data-state="warning"] { color: var(--amber); }
+.paper-history-more { justify-self: start; min-height: 40px; margin-top: 3px; padding: 0 13px; font-size: .82rem; }
+
+.fundamentals-panel { margin-top: 14px; scroll-margin-top: 84px; }
+.fundamental-status-box { margin: 12px 0; padding: 11px 13px; border: 1px solid #e0e7e1; border-radius: 12px; background: #f7faf7; color: var(--muted); font-size: .82rem; line-height: 1.45; }
+.fundamental-status-box[data-state="warning"] { border-color: #eadba9; background: var(--amber-soft); color: var(--amber); }
+.fundamental-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 9px; align-items: end; margin-top: 14px; }
+.fundamental-field { min-width: 0; }
+.fundamental-field label { display: block; margin-bottom: 6px; font-size: .8rem; font-weight: 750; }
+.fundamental-form select, .fundamental-form input { width: 100%; min-height: 44px; padding: 0 11px; border: 1px solid #bdcbc1; border-radius: 11px; background: #fff; color: var(--ink); font: inherit; }
+.fundamental-form button { min-height: 44px; padding: 0 14px; white-space: nowrap; }
+.fundamental-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 15px; }
+.fundamental-metric { display: grid; gap: 6px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fbfdfb; }
+.fundamental-metric span { color: var(--muted); font-size: .75rem; }
+.fundamental-metric strong { color: #6b7770; font-size: .86rem; }
+.fundamental-sources { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: .76rem; line-height: 1.5; }
+
+@media (max-width: 639px) {
+  .paper-performance { grid-template-columns: 1fr; }
+  .fundamental-form { grid-template-columns: 1fr; }
+  .fundamental-form button { width: 100%; }
+  .fundamental-metrics { grid-template-columns: 1fr 1fr; }
+  .session-controls { gap: 6px; }
+  .session-controls button { flex: 1 1 auto; }
+}

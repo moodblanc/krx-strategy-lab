@@ -706,6 +706,104 @@ function paperReturnText(value) {
   return `${sign}${Math.abs(value).toFixed(1)}%`;
 }
 
+function addPaperSummaryMetric(documentRef, parent, label, value, state = 'neutral') {
+  const metric = documentRef.createElement('div');
+  metric.className = 'paper-summary-metric';
+  addTextElement(documentRef, metric, 'span', 'paper-summary-label', label);
+  const valueElement = addTextElement(documentRef, metric, 'strong', 'paper-summary-value', value);
+  valueElement.dataset.state = state;
+  parent.appendChild(metric);
+}
+
+export function renderPaperPortfolioSummary(documentRef, container, trades, quoteFor, marketSources = {}) {
+  container.replaceChildren();
+  addTextElement(documentRef, container, 'p', 'help-text paper-summary-note',
+    '현금·시작자본은 장부에 없어 총자산이 아닌 보유 평가액을 표시합니다. USD와 KRW는 합산하지 않고 통화별로 따로 표시하며, 평가손익은 열린 보유의 평균 매입가 기준입니다.');
+
+  const positions = calculatePaperPositions(trades || []);
+  for (const market of ['US', 'KR']) {
+    const currency = paperCurrency(market);
+    const source = marketSources[market] || {};
+    const openPositions = positions.filter((position) => position.market === market);
+    const quotes = openPositions.map((position) => ({ position, quote: quoteFor(position) }));
+    const quoteDates = quotes.map(({ quote }) => quote?.date || '');
+    const datesMatch = quoteDates.length > 0 && quoteDates.every(Boolean)
+      && new Set(quoteDates).size === 1 && (!source.date || quoteDates.every((date) => date === source.date));
+    const issue = quotes.find(({ quote }) => quote?.state !== 'available')?.quote;
+    const canValue = openPositions.length > 0 && source.fresh === true && datesMatch
+      && quotes.every(({ quote }) => quote?.state === 'available');
+    const card = documentRef.createElement('article');
+    card.className = 'paper-performance-card paper-summary-card';
+    const header = documentRef.createElement('div');
+    header.className = 'paper-summary-head';
+    addTextElement(documentRef, header, 'strong', '', market === 'KR' ? '한국 · KRW' : '미국 · USD');
+    const status = openPositions.length === 0
+      ? source.fresh === true ? '보유 없음' : source.date ? '자료 오래됨' : '시세 대기'
+      : canValue ? '평가 가능' : '계산 보류';
+    const statusElement = addTextElement(documentRef, header, 'span', 'paper-summary-status', status);
+    statusElement.dataset.state = canValue || (!openPositions.length && source.fresh === true) ? 'success' : 'warning';
+    card.appendChild(header);
+
+    let valueText = '보유 없음';
+    let pnlText = '—';
+    let dailyText = '—';
+    let pnlState = 'neutral';
+    let dailyState = 'neutral';
+    let reason = '';
+    if (openPositions.length && canValue) {
+      const value = quotes.reduce((sum, { position, quote }) => sum + quote.price * position.quantity, 0);
+      const cost = openPositions.reduce((sum, position) => sum + position.averageCost * position.quantity, 0);
+      const pnl = value - cost;
+      const returnPct = cost > 0 ? pnl / cost * 100 : null;
+      if (Number.isFinite(value) && Number.isFinite(pnl) && Number.isFinite(returnPct)) {
+        valueText = paperPriceText(value, currency);
+        pnlText = `${paperPnlText(pnl, currency)} · ${paperReturnText(returnPct)}`;
+        pnlState = pnl > 0 ? 'success' : pnl < 0 ? 'warning' : 'neutral';
+        if (quotes.every(({ quote }) => Number.isFinite(quote.previousClose) && quote.previousClose > 0)) {
+          const daily = quotes.reduce((sum, { position, quote }) => sum
+            + (quote.price - quote.previousClose) * position.quantity, 0);
+          dailyText = paperPnlText(daily, currency);
+          dailyState = daily > 0 ? 'success' : daily < 0 ? 'warning' : 'neutral';
+        } else {
+          dailyText = '미표시 · 전일 종가 미제공';
+          dailyState = 'warning';
+          reason = '전일 종가가 제공되지 않아 최근 거래일 손익은 계산하지 않았습니다.';
+        }
+      } else {
+        valueText = pnlText = dailyText = '미표시';
+        pnlState = dailyState = 'warning';
+        reason = '유효하지 않은 수치가 있어 평가손익을 표시하지 않았습니다.';
+      }
+    } else if (openPositions.length) {
+      valueText = pnlText = dailyText = '미표시';
+      pnlState = dailyState = 'warning';
+      if (source.fresh !== true || issue?.state === 'stale') reason = '시세가 오래됨 · 평가손익을 계산하지 않았습니다.';
+      else if (issue?.state === 'conflict') reason = '전략 간 가격이 일치하지 않아 평가손익을 계산하지 않았습니다.';
+      else if (issue?.state === 'missing') reason = '최신 스냅샷에 일부 보유 가격이 없음 · 평가손익을 계산하지 않았습니다.';
+      else reason = '최신 시세 또는 일치하는 기준일을 확인할 수 없어 평가손익을 계산하지 않았습니다.';
+    } else if (source.fresh !== true && source.date) {
+      reason = '시세가 오래되었지만 열린 보유가 없어 평가손익은 표시하지 않습니다.';
+    }
+
+    const metrics = documentRef.createElement('div');
+    metrics.className = 'paper-summary-metrics';
+    addPaperSummaryMetric(documentRef, metrics, '보유 평가액', valueText,
+      openPositions.length && !canValue ? 'warning' : 'neutral');
+    addPaperSummaryMetric(documentRef, metrics, '평가손익', pnlText, pnlState);
+    addPaperSummaryMetric(documentRef, metrics, '최근 거래일 손익', dailyText, dailyState);
+    const realized = calculatePaperRealizedPnl(trades || [], market);
+    addPaperSummaryMetric(documentRef, metrics, '실현손익', paperPnlText(realized, currency),
+      realized > 0 ? 'success' : realized < 0 ? 'warning' : 'neutral');
+    card.appendChild(metrics);
+
+    const date = source.date || (datesMatch ? quoteDates[0] : '');
+    addTextElement(documentRef, card, 'p', 'paper-summary-date', date
+      ? `데이터 기준일 ${date}${source.fresh === false ? ' · 오래됨' : ''}` : '데이터 기준일 확인 불가');
+    if (reason) addTextElement(documentRef, card, 'p', 'paper-summary-reason', reason);
+    container.appendChild(card);
+  }
+}
+
 export function collectPaperRecommendations(usSnapshot, usFresh, krSnapshot, krFresh) {
   const us = [];
   const kr = [];
@@ -852,7 +950,7 @@ function renderPaperPositions(documentRef, container, state, canTrade, quoteFor,
   container.appendChild(list);
 }
 
-function renderPaperHistory(documentRef, container, trades) {
+export function renderPaperHistory(documentRef, container, trades, visibleCount = 50, onMore = () => {}) {
   container.replaceChildren();
   if (!trades.length) {
     addTextElement(documentRef, container, 'p', 'empty-state', '아직 기록된 모의 거래가 없습니다.');
@@ -860,7 +958,9 @@ function renderPaperHistory(documentRef, container, trades) {
   }
   const list = documentRef.createElement('div');
   list.className = 'paper-card-list';
-  for (const trade of [...trades].reverse().slice(0, 50)) {
+  const safeVisibleCount = Math.max(1, Math.floor(Number(visibleCount) || 50));
+  const recentTrades = [...trades].reverse();
+  for (const trade of recentTrades.slice(0, safeVisibleCount)) {
     const card = documentRef.createElement('article');
     card.className = 'paper-history-row';
     const currency = paperCurrency(trade.market);
@@ -871,6 +971,12 @@ function renderPaperHistory(documentRef, container, trades) {
     list.appendChild(card);
   }
   container.appendChild(list);
+  if (recentTrades.length > safeVisibleCount) {
+    const more = addTextElement(documentRef, container, 'button', 'paper-history-more',
+      `오래된 기록 ${Math.min(50, recentTrades.length - safeVisibleCount)}건 더 보기`);
+    more.type = 'button';
+    more.addEventListener('click', onMore);
+  }
 }
 
 function friendlyMessage(error) {
@@ -945,6 +1051,12 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   const paperTradeCancel = $('paper-trade-cancel');
   const paperTradeSubmit = $('paper-trade-submit');
   const paperDialogError = $('paper-dialog-error');
+  const authPanel = $('auth-panel');
+  const dashboardContent = $('dashboard-content');
+  const sessionControls = $('session-controls');
+  const fundamentalForm = $('fundamental-form');
+  const fundamentalQuery = $('fundamental-query');
+  const fundamentalStatus = $('fundamental-status');
   const strategyControls = US_STRATEGIES.map(({ key }) => ({ key, input: $(`filter-${key}`), count: $(`count-${key}`) }));
   let requestSequence = 0;
   let activeController = null;
@@ -959,6 +1071,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   let paperLedger = null;
   let paperStorageError = '';
   let paperTradeDraft = null;
+  let paperHistoryLimit = 50;
 
   const showMarket = (market) => {
     activeMarket = market === 'kr' ? 'kr' : 'us';
@@ -1000,9 +1113,15 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
       if (!loadedKoreanSnapshot) return { state: 'unavailable', market: 'KR' };
       if (!loadedKoreanFreshness) return { state: 'stale', market: 'KR', date: loadedKoreanSnapshot.as_of };
       const row = loadedKoreanSnapshot.rows.find((item) => item.ticker === position.ticker);
-      return row
-        ? { state: 'available', market: 'KR', price: row.close, action: row.action, date: row.date, timing: row.timing }
-        : { state: 'missing', market: 'KR', date: loadedKoreanSnapshot.as_of };
+      if (!row || row.date !== loadedKoreanSnapshot.as_of || !Number.isFinite(row.close) || row.close <= 0) {
+        return { state: 'missing', market: 'KR', date: loadedKoreanSnapshot.as_of };
+      }
+      return {
+          state: 'available', market: 'KR', price: row.close,
+          previousClose: Number.isFinite(row.previousClose) && row.previousClose > 0 ? row.previousClose
+            : Number.isFinite(row.previous_close) && row.previous_close > 0 ? row.previous_close : null,
+          action: row.action, date: row.date, timing: row.timing
+      };
     }
     if (!loadedSnapshot) return { state: 'unavailable', market: 'US' };
     if (!loadedFreshness) return { state: 'stale', market: 'US', date: loadedSnapshot.as_of };
@@ -1013,7 +1132,9 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
       const row = section.rows.find((item) => firstText(item, ['ticker', 'symbol', 'code']).toUpperCase() === position.ticker);
       const price = row?.close ?? row?.price;
       if (!row || typeof price !== 'number' || !Number.isFinite(price) || price <= 0) continue;
-      matches.push({ strategy, row, price });
+      const previousClose = Number.isFinite(row.previousClose) && row.previousClose > 0 ? row.previousClose
+        : Number.isFinite(row.previous_close) && row.previous_close > 0 ? row.previous_close : null;
+      matches.push({ strategy, row, price, previousClose });
     }
     if (!matches.length) return { state: 'missing', market: 'US', date: loadedSnapshot.as_of };
     if (new Set(matches.map(({ price }) => price)).size !== 1) {
@@ -1022,6 +1143,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     const preferred = matches.find(({ strategy }) => strategy.key === position.strategyKey) || matches[0];
     return {
       state: 'available', market: 'US', price: matches[0].price,
+      previousClose: new Set(matches.map(({ previousClose }) => previousClose)).size === 1 ? matches[0].previousClose : null,
       action: preferred.strategy.key === position.strategyKey ? scalarText(preferred.row.action).toUpperCase() : '',
       date: loadedSnapshot.as_of,
       timing: preferred.strategy.key === position.strategyKey ? firstText(preferred.row, ['timing', 'next_step']) : ''
@@ -1067,26 +1189,10 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     paperStateLabel.dataset.state = trial.expired ? 'warning' : trial.active ? 'success' : 'info';
 
     paperPerformance.replaceChildren();
-    for (const market of ['US', 'KR']) {
-      const currency = paperCurrency(market);
-      const realized = calculatePaperRealizedPnl(paperLedger.trades, market);
-      const openPositions = calculatePaperPositions(paperLedger.trades).filter((position) => position.market === market);
-      const openPositionQuotes = openPositions.map((position) => ({ position, quote: quoteForPosition(position) }));
-      const pricedPositions = openPositionQuotes.filter(({ quote }) => quote?.state === 'available');
-      const allPositionsPriced = pricedPositions.length === openPositions.length;
-      const unrealized = allPositionsPriced
-        ? pricedPositions.reduce((total, { position, quote }) => total + (quote.price - position.averageCost) * position.quantity, 0)
-        : null;
-      const card = documentRef.createElement('div');
-      card.className = 'paper-performance-card';
-      addTextElement(documentRef, card, 'strong', '', market === 'KR' ? '한국 · KRW' : '미국 · USD');
-      addTextElement(documentRef, card, 'span', '', `실현 ${paperPnlText(realized, currency)}`);
-      const evaluationText = allPositionsPriced
-        ? `평가 ${paperPnlText(unrealized, currency)}`
-        : `평가 미표시 · 최신 종가 ${pricedPositions.length}/${openPositions.length}건`;
-      addTextElement(documentRef, card, 'span', '', evaluationText);
-      paperPerformance.appendChild(card);
-    }
+    renderPaperPortfolioSummary(documentRef, paperPerformance, paperLedger.trades, quoteForPosition, {
+      US: { fresh: loadedFreshness, date: loadedSnapshot?.as_of || '' },
+      KR: { fresh: loadedKoreanFreshness, date: loadedKoreanSnapshot?.as_of || '' }
+    });
 
     const candidates = collectPaperRecommendations(loadedSnapshot, loadedFreshness, loadedKoreanSnapshot, loadedKoreanFreshness);
     renderPaperRecommendations(documentRef, paperUSRecommendations, 'US', candidates.us, canTrade,
@@ -1095,7 +1201,10 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
       (item) => openPaperTrade({ ...item, side: 'BUY', quantity: 1 }), !loadedKoreanFreshness);
     renderPaperPositions(documentRef, paperPositions, paperLedger, canTrade, quoteForPosition,
       (item) => openPaperTrade({ ...item, side: 'SELL' }));
-    renderPaperHistory(documentRef, paperHistory, paperLedger.trades);
+    renderPaperHistory(documentRef, paperHistory, paperLedger.trades, paperHistoryLimit, () => {
+      paperHistoryLimit += 50;
+      renderPaperPanel();
+    });
   };
 
   const openPaperTrade = (draft) => {
@@ -1179,6 +1288,9 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
 
   const syncAuth = () => {
     const authenticated = client.isAuthenticated();
+    if (authPanel) authPanel.hidden = authenticated;
+    if (dashboardContent) dashboardContent.hidden = !authenticated;
+    if (sessionControls) sessionControls.hidden = !authenticated;
     authIndicator.textContent = authenticated ? '로그인됨 · 메모리에만 보관' : '로그아웃';
     authIndicator.dataset.state = authenticated ? 'success' : 'neutral';
     refreshButton.disabled = !authenticated;
@@ -1230,6 +1342,9 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     krConditionalSellResults.replaceChildren();
     krConditionalSellResults.hidden = true;
     paperPanel.hidden = true;
+    if (fundamentalQuery) fundamentalQuery.value = '';
+    if (fundamentalStatus) setStatus(fundamentalStatus,
+      'Pages 조회 서버가 연결되지 않아 조회하지 않았고 입력값은 저장·전송하지 않습니다.', 'info');
     paperUSRecommendations.replaceChildren();
     paperKRRecommendations.replaceChildren();
     paperPositions.replaceChildren();
@@ -1355,6 +1470,15 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     }
   };
 
+  const scrollToCurrentHash = () => {
+    const rawHash = globalThis.location?.hash?.slice(1) || '';
+    if (!rawHash) return;
+    let targetId = rawHash;
+    try { targetId = decodeURIComponent(rawHash); } catch { return; }
+    const target = $(targetId);
+    if (target && !target.hidden) target.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  };
+
   const onSubmit = async (event) => {
     event.preventDefault();
     if (loginPending) return;
@@ -1378,6 +1502,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
       syncAuth();
       setStatus(status, '로그인했습니다. 비공개 스냅샷을 자동으로 요청합니다.', 'success');
       await refresh();
+      scrollToCurrentHash();
     } catch (error) {
       usernameInput.value = '';
       passwordInput.value = '';
@@ -1440,8 +1565,14 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   const onSelectUS = () => showMarket('us');
   const onSelectKR = () => showMarket('kr');
   const onPaperCancel = () => closePaperTradeDialog();
+  const onFundamentalSubmit = (event) => {
+    event.preventDefault();
+    setStatus(fundamentalStatus,
+      'Pages 조회 서버가 연결되지 않아 조회하지 않았고 입력값은 저장·전송하지 않습니다.', 'info');
+  };
 
   form.addEventListener('submit', onSubmit);
+  fundamentalForm?.addEventListener('submit', onFundamentalSubmit);
   marketTabUS.addEventListener('click', onSelectUS);
   marketTabKR.addEventListener('click', onSelectKR);
   refreshButton.addEventListener('click', refresh);
@@ -1471,6 +1602,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   return { refresh, signOut: onSignOut, destroy() {
     onSignOut();
     form.removeEventListener('submit', onSubmit);
+    fundamentalForm?.removeEventListener('submit', onFundamentalSubmit);
     marketTabUS.removeEventListener('click', onSelectUS);
     marketTabKR.removeEventListener('click', onSelectKR);
     refreshButton.removeEventListener('click', refresh);

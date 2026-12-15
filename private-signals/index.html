@@ -6,25 +6,33 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://krx-worker-password-prototype.dydgml5522.workers.dev; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light">
-  <title>비공개 시그널</title>
-  <link rel="stylesheet" href="./styles.css?v=20261215-paper-return1">
-  <script type="module" src="./app.js?v=20261215-paper-return1"></script>
+  <title>개인 투자 대시보드</title>
+  <link rel="stylesheet" href="./styles.css?v=20261215-private-ui2">
+  <link rel="stylesheet" href="./ui-additions.css?v=20261215-private-ui2">
+  <link rel="stylesheet" href="../site-navigation.css?v=20261215-private-ui2">
+  <script type="module" src="../site-navigation.js?v=20261215-private-ui2"></script>
+  <script type="module" src="./app.js?v=20261215-private-ui2"></script>
 </head>
 <body>
   <main class="page-shell">
     <header class="page-header">
       <p class="eyebrow">비공개 대시보드</p>
-          <h1 id="page-title">미국 시그널</h1>
-          <p class="intro">로그인 후 시장 탭에서 미국·한국 데이터 상태를 확인할 수 있습니다. 공개 페이지에는 시그널 스냅샷이 포함되어 있지 않습니다.</p>
+      <h1 id="page-title">내 투자 대시보드</h1>
+      <p class="intro">로그인하면 이 시점의 최신 미국 무료 SIP(장 마감 30분 후)와 검증된 KRX 스냅샷을 자동으로 불러옵니다. 종목과 개인 거래 기록은 공개 페이지에 포함되지 않습니다.</p>
+      <div id="session-controls" class="session-controls" hidden>
+        <span id="auth-indicator" class="pill" data-state="neutral">로그아웃</span>
+        <button id="refresh-button" class="button-secondary" type="button" disabled>최신 데이터 새로고침</button>
+        <button id="signout-button" class="button-quiet" type="button" disabled>로그아웃</button>
+      </div>
+      <p id="status" class="status" data-state="info" role="status" aria-live="polite">최신 비공개 스냅샷을 요청하려면 로그인하세요.</p>
     </header>
 
-    <section class="panel auth-panel" aria-labelledby="auth-heading">
+    <section id="auth-panel" class="panel auth-panel" aria-labelledby="auth-heading">
       <div class="section-heading">
         <div>
           <p class="eyebrow">접근</p>
-          <h2 id="auth-heading">서버 세션</h2>
+          <h2 id="auth-heading">로그인</h2>
         </div>
-        <span id="auth-indicator" class="pill" data-state="neutral">로그아웃</span>
       </div>
       <form id="login-form" autocomplete="off">
         <label for="username">아이디</label>
@@ -37,14 +45,11 @@
         </div>
         <p id="password-help" class="help-text">제출 즉시 비밀번호 입력란을 지우며, 이 페이지에는 저장하지 않습니다.</p>
       </form>
-      <div class="action-row">
-        <button id="refresh-button" class="button-secondary" type="button" disabled>데이터 새로고침</button>
-        <button id="signout-button" class="button-quiet" type="button" disabled>로그아웃 및 화면 지우기</button>
-      </div>
-      <p id="status" class="status" data-state="info" role="status" aria-live="polite">최신 비공개 스냅샷을 요청하려면 로그인하세요.</p>
+      <p class="help-text">로그인 후 이 입력 화면은 닫히고 대시보드가 표시됩니다. 세션은 기존 Worker 인증 방식대로 브라우저 메모리에만 보관됩니다.</p>
     </section>
 
-    <div class="market-switch" role="tablist" aria-label="시장 선택">
+    <div id="dashboard-content" hidden>
+    <div id="recommendations" class="market-switch" role="tablist" aria-label="시장 선택">
       <button id="market-tab-us" class="market-tab" type="button" role="tab" aria-selected="true" aria-controls="market-panel-us" tabindex="0">미국 데이터</button>
       <button id="market-tab-kr" class="market-tab" type="button" role="tab" aria-selected="false" aria-controls="market-panel-kr" tabindex="-1">한국 데이터</button>
     </div>
@@ -58,12 +63,12 @@
         <span id="paper-status-pill" class="pill" data-state="neutral">시작 전</span>
       </div>
       <p id="paper-period" class="strategy-state">로그인 후 모의투자를 시작할 수 있습니다.</p>
-      <p class="help-text">매수·매도는 네가 버튼을 눌러 직접 기록합니다. 기록은 이 기기의 브라우저에만 저장되고 로그인 후에만 이 화면에 표시되며, 다른 기기와 동기화되지 않습니다. 가격 입력은 미국 무료 SIP의 장 마감 30분 후 최신 완료 일봉 또는 최신 검증 KRX 종가가 기본값이며 실시간 호가가 아닙니다. 모의 체결가로 사용할 가격과 수량을 직접 확인·수정하세요. 수수료·세금은 계산하지 않습니다.</p>
+      <p class="help-text">매수·매도는 버튼을 눌러 직접 기록합니다. 거래 기록은 이 브라우저의 기존 장부에 저장되며 화면을 끄거나 다시 열어도 유지됩니다. 한 달 기간이 끝나면 신규 기록만 막고 기존 기록은 계속 보관·열람할 수 있습니다. 가격 입력은 미국 무료 SIP의 장 마감 30분 후 최신 완료 일봉 또는 최신 검증 KRX 종가가 기본값이며 실시간 호가가 아닙니다. 모의 체결가와 수량을 직접 확인·수정하세요. 수수료·세금은 계산하지 않습니다.</p>
       <div class="action-row">
         <button id="paper-start-button" type="button">한 달 모의투자 시작</button>
       </div>
       <p id="paper-state" class="strategy-state" role="status" aria-live="polite">시작 전에는 매수·매도 기록이 저장되지 않습니다.</p>
-      <div id="paper-performance" class="paper-performance" aria-label="모의투자 손익"></div>
+      <div id="paper-performance" class="paper-performance" aria-label="시장별 모의투자 요약"></div>
       <section class="paper-recommendations" aria-labelledby="paper-recommendations-heading">
         <h3 id="paper-recommendations-heading">현재 추천 타이밍 · 매수 후보</h3>
         <p class="help-text">종가 기준 신호의 추천 시점을 표시합니다. 데이터가 최신이 아닐 때는 매수 추천을 숨깁니다. TARGET은 리밸런싱 후보이며 실제 보유 여부를 뜻하지 않습니다.</p>
@@ -76,7 +81,7 @@
         <div id="paper-positions" class="paper-list"></div>
       </section>
       <section class="paper-history-section" aria-labelledby="paper-history-heading">
-        <h3 id="paper-history-heading">최근 거래 기록</h3>
+        <h3 id="paper-history-heading">모의 거래 기록</h3>
         <div id="paper-history" class="paper-list"></div>
       </section>
     </section>
@@ -208,6 +213,39 @@
       </section>
     </section>
 
+    <section id="fundamentals" class="panel fundamentals-panel" aria-labelledby="fundamentals-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">기본적 분석</p>
+          <h2 id="fundamentals-heading">기업 기초 지표</h2>
+        </div>
+        <span class="pill" data-state="warning">데이터 연결 전</span>
+      </div>
+      <p class="help-text">기존 기본분석 화면은 로컬 데이터 서버에 의존해 현재 Pages 배포본에는 연결되어 있지 않습니다. 확인되지 않은 재무 수치나 리서치 의견은 표시하지 않습니다.</p>
+      <form id="fundamental-form" class="fundamental-form" autocomplete="off" novalidate>
+        <div class="fundamental-field">
+          <label for="fundamental-market">시장</label>
+          <select id="fundamental-market" name="market">
+            <option value="KR">한국</option>
+            <option value="US">미국</option>
+          </select>
+        </div>
+        <div class="fundamental-field">
+          <label for="fundamental-query">종목코드 또는 이름</label>
+          <input id="fundamental-query" name="query" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="예: 종목코드">
+        </div>
+        <button type="submit">조회</button>
+      </form>
+      <p id="fundamental-status" class="fundamental-status-box" data-state="info" role="status" aria-live="polite">Pages 조회 서버가 연결되지 않아 조회하지 않았고 입력값은 저장·전송하지 않습니다.</p>
+      <div class="fundamental-metrics" aria-label="기본분석 항목과 연결 상태">
+        <div class="fundamental-metric"><span>매출 · 영업이익 · 순이익</span><strong>연결 전</strong></div>
+        <div class="fundamental-metric"><span>부채 · 현금흐름</span><strong>연결 전</strong></div>
+        <div class="fundamental-metric"><span>PER · PBR 등 밸류에이션</span><strong>연결 전</strong></div>
+        <div class="fundamental-metric"><span>증권사 리서치 의견</span><strong>자료 미연동</strong></div>
+      </div>
+      <p class="fundamental-sources">조회 버튼은 입력값을 외부로 보내거나 저장하지 않습니다. KRX 기본재무와 무료 미국 재무자료를 안전하게 연결하고 검증하기 전까지 숫자를 만들지 않습니다.</p>
+    </section>
+
     <div id="paper-trade-dialog" class="paper-dialog-backdrop" hidden>
       <section class="paper-dialog" role="dialog" aria-modal="true" aria-labelledby="paper-dialog-title">
         <h2 id="paper-dialog-title">모의 거래 기록</h2>
@@ -227,8 +265,10 @@
 
     <footer class="page-footer">
       <p>인증된 요청을 완료한 경우에만 데이터가 표시됩니다. 오래되었거나 형식이 잘못된 스냅샷의 시그널은 표시하지 않습니다.</p>
+      <p>공개 매매공시는 미국 하원 PTR 일부 범위이며, SEC Form 13F 자료는 아직 연동되지 않았습니다.</p>
       <p>정보 제공용 화면이며, 주문은 실행되지 않습니다.</p>
     </footer>
+    </div>
   </main>
 </body>
 </html>

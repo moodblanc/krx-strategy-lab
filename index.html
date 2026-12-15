@@ -7,6 +7,8 @@
   <meta name="description" content="실제 KRX 과거 데이터 백테스트와 미국 하원 공개 PTR 신고 피드를 제공하는 개인 연구용 대시보드">
   <title>퀀트 스튜디오 — KRX·미국 공시 통합본</title>
   <link rel="stylesheet" href="./krx-panel.css">
+  <link rel="stylesheet" href="./site-navigation.css?v=20261215-private-ui2">
+  <script type="module" src="./site-navigation.js?v=20261215-private-ui2"></script>
   <style>
     :root{color-scheme:dark;--bg:#07111f;--panel:#0d1a2a;--panel2:#111f31;--panel3:#14243a;--line:#21354d;--line2:#2b425d;--text:#edf4fb;--muted:#91a3b8;--subtle:#63788f;--mint:#56dfbd;--mint2:#1f9e8c;--blue:#68a9ff;--violet:#a691ff;--amber:#f4c56e;--red:#ff7d8c;--shadow:0 18px 46px rgba(0,0,0,.18);--radius:18px}
     *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(1000px 600px at 76% -8%,rgba(38,80,117,.22),transparent 62%),var(--bg);color:var(--text);font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR",sans-serif}button,input,select{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}
@@ -43,18 +45,18 @@
 </head>
 <body>
 <div class="app">
-  <aside class="sidebar" aria-label="주요 메뉴">
+  <aside id="site-drawer" class="sidebar" aria-label="주요 메뉴">
     <a class="brand" href="#top" aria-label="퀀트 스튜디오 홈">
       <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 17.5 8.4 13l3.2 2.5L19.8 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 7h4.3v4.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       <span><span class="brand-name">QUANT STUDIO</span><span class="brand-caption">PERSONAL RESEARCH</span></span>
     </a>
     <div class="workspace-label">WORKSPACE</div>
-    <nav class="nav">
-      <a class="nav-btn" href="./private-signals/" aria-label="비공개 후보 로그인"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7"/></svg>비공개 후보 보기</a>
-      <button class="nav-btn active" data-scroll="#strategyPanel"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>전략 실험실</button>
-      <button class="nav-btn" data-scroll="#resultPanel"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19h16M6 16V9m4 7V5m4 11v-4m4 4V7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>백테스트 결과</button>
-      <a class="nav-btn" href="./signals.html" aria-label="전략 신호 공개 상태 보기"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>전략 신호 상태<span class="nav-tag">공개 현황</span></a>
-      <button class="nav-btn" data-scroll="#filingPanel"><svg viewBox="0 0 24 24" fill="none"><path d="M7 3.8h7l4 4V20H7a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.7"/><path d="M14 4v4h4M8 12h8m-8 3h8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>미국 공시 모니터<span class="nav-tag">일부 연결</span></button>
+    <nav class="nav" aria-label="대시보드 화면">
+      <a class="nav-btn" href="./private-signals/#recommendations"><span class="nav-index" aria-hidden="true">01</span>전략별 매수 추천</a>
+      <a class="nav-btn" href="./private-signals/#paper-panel"><span class="nav-index" aria-hidden="true">02</span>모의투자</a>
+      <a class="nav-btn active" href="#resultPanel"><span class="nav-index" aria-hidden="true">03</span>백테스팅</a>
+      <a class="nav-btn" href="./private-signals/#fundamentals"><span class="nav-index" aria-hidden="true">04</span>기본적 분석</a>
+      <a class="nav-btn" href="#filingPanel"><span class="nav-index" aria-hidden="true">05</span>공개 매매 공시</a>
     </nav>
     <div class="sidebar-bottom">
       <div class="private-note"><b>개인 연구용 워크스페이스</b>분석 결과를 참고해도 주문은 직접 판단·실행합니다. 이 화면은 매매 주문을 내지 않습니다.</div>
