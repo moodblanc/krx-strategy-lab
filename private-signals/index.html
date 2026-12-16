@@ -7,11 +7,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://krx-worker-password-prototype.dydgml5522.workers.dev; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light">
   <title>개인 투자 대시보드</title>
-  <link rel="stylesheet" href="./styles.css?v=20261215-private-ui2">
-  <link rel="stylesheet" href="./ui-additions.css?v=20261215-private-ui2">
+  <link rel="stylesheet" href="./styles.css?v=20261216-opendart1">
+  <link rel="stylesheet" href="./ui-additions.css?v=20261216-opendart1">
   <link rel="stylesheet" href="../site-navigation.css?v=20261215-private-ui2">
   <script type="module" src="../site-navigation.js?v=20261215-private-ui2"></script>
-  <script type="module" src="./app.js?v=20261215-private-ui2"></script>
+  <script type="module" src="./app.js?v=20261216-opendart1"></script>
 </head>
 <body>
   <main class="page-shell">
@@ -216,34 +216,40 @@
     <section id="fundamentals" class="panel fundamentals-panel" aria-labelledby="fundamentals-heading">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">기본적 분석</p>
-          <h2 id="fundamentals-heading">기업 기초 지표</h2>
+          <p class="eyebrow">한국 기업 기본정보</p>
+          <h2 id="fundamentals-heading">OpenDART 재무제표</h2>
         </div>
-        <span class="pill" data-state="warning">데이터 연결 전</span>
+        <span class="pill" data-state="success">OpenDART</span>
       </div>
-      <p class="help-text">기존 기본분석 화면은 로컬 데이터 서버에 의존해 현재 Pages 배포본에는 연결되어 있지 않습니다. 확인되지 않은 재무 수치나 리서치 의견은 표시하지 않습니다.</p>
+      <p class="help-text">한국 상장사 재무제표를 로그인된 비공개 Worker가 OpenDART에서 조회합니다. 연결재무제표를 우선하고, 해당 기간 자료가 없을 때 별도 재무제표를 확인합니다. 입력과 조회 결과는 저장하지 않습니다.</p>
       <form id="fundamental-form" class="fundamental-form" autocomplete="off" novalidate>
         <div class="fundamental-field">
-          <label for="fundamental-market">시장</label>
-          <select id="fundamental-market" name="market">
-            <option value="KR">한국</option>
-            <option value="US">미국</option>
-          </select>
+          <label for="fundamental-query">종목코드 또는 회사명</label>
+          <input id="fundamental-query" name="query" type="text" minlength="2" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="예: 6자리 종목코드 또는 회사명" required>
         </div>
         <div class="fundamental-field">
-          <label for="fundamental-query">종목코드 또는 이름</label>
-          <input id="fundamental-query" name="query" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="예: 종목코드">
+          <label for="fundamental-year">사업연도</label>
+          <input id="fundamental-year" name="bsnsYear" type="number" min="2015" max="2026" value="2026" step="1" inputmode="numeric" required>
         </div>
-        <button type="submit">조회</button>
+        <div class="fundamental-field">
+          <label for="fundamental-report">보고서</label>
+          <select id="fundamental-report" name="reprtCode">
+            <option value="11011">사업보고서</option>
+            <option value="11013">1분기보고서</option>
+            <option value="11012">반기보고서</option>
+            <option value="11014" selected>3분기보고서</option>
+          </select>
+        </div>
+        <button id="fundamental-submit" type="submit">조회</button>
       </form>
-      <p id="fundamental-status" class="fundamental-status-box" data-state="info" role="status" aria-live="polite">Pages 조회 서버가 연결되지 않아 조회하지 않았고 입력값은 저장·전송하지 않습니다.</p>
-      <div class="fundamental-metrics" aria-label="기본분석 항목과 연결 상태">
-        <div class="fundamental-metric"><span>매출 · 영업이익 · 순이익</span><strong>연결 전</strong></div>
-        <div class="fundamental-metric"><span>부채 · 현금흐름</span><strong>연결 전</strong></div>
-        <div class="fundamental-metric"><span>PER · PBR 등 밸류에이션</span><strong>연결 전</strong></div>
+      <p id="fundamental-status" class="fundamental-status-box" data-state="info" role="status" aria-live="polite">로그인 후 OpenDART 공식 회사코드 목록에서 한국 상장사를 찾아 재무제표를 조회합니다.</p>
+      <div id="fundamental-choices" class="fundamental-choices" hidden aria-label="회사 선택"></div>
+      <div id="fundamental-results" class="fundamental-results" hidden aria-live="polite"></div>
+      <div class="fundamental-metrics fundamental-unconnected" aria-label="연결되지 않은 기본분석 항목">
+        <div class="fundamental-metric"><span>PER · PBR 등 밸류에이션</span><strong>연결 안 됨</strong></div>
         <div class="fundamental-metric"><span>증권사 리서치 의견</span><strong>자료 미연동</strong></div>
       </div>
-      <p class="fundamental-sources">조회 버튼은 입력값을 외부로 보내거나 저장하지 않습니다. KRX 기본재무와 무료 미국 재무자료를 안전하게 연결하고 검증하기 전까지 숫자를 만들지 않습니다.</p>
+      <p class="fundamental-sources">수치는 선택한 OpenDART 보고서의 공시 계정·통화 단위를 그대로 표시합니다. OpenDART에서 제공하지 않는 PER/PBR과 증권사 의견은 연결하지 않았고 만들어내지 않습니다. 미국 재무자료는 이 화면에 연결하지 않습니다.</p>
     </section>
 
     <div id="paper-trade-dialog" class="paper-dialog-backdrop" hidden>

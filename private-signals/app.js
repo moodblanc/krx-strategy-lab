@@ -47,6 +47,7 @@ function requireOk(response) {
   if (response?.ok) return response;
   if (Number(response?.status) === 401) throw safeError('unauthorized');
   if (Number(response?.status) === 403) throw safeError('forbidden');
+  if (Number(response?.status) === 429) throw safeError('quota-exceeded');
   if ([502, 503].includes(Number(response?.status))) throw safeError('upstream-unavailable');
   throw safeError('http');
 }
@@ -274,10 +275,26 @@ export function createPrivateSignalsClient(fetchImpl = globalThis.fetch) {
   };
   const fetchLatest = ({ signal } = {}) => fetchPath(SNAPSHOT_PATH, decodeUsSnapshotResponse, signal);
   const fetchKoreanLatest = ({ signal } = {}) => fetchPath(KR_SNAPSHOT_PATH, decodeKoreanSnapshotResponse, signal);
+  const fetchFundamentals = async (params, { signal } = {}) => {
+    const activeToken = getToken();
+    if (!activeToken || !isPlainObject(params)) throw safeError(activeToken ? 'invalid-request' : 'unauthorized');
+    try {
+      const response = await postJson('/fundamentals', params, activeToken, fetchImpl, signal);
+      let payload;
+      try { payload = await response.json(); } catch { throw safeError('invalid-content'); }
+      if (!isPlainObject(payload) || !['available', 'choices', 'not-found', 'no-data'].includes(payload.state)) {
+        throw safeError('invalid-content');
+      }
+      return payload;
+    } catch (error) {
+      if (error instanceof DashboardError && error.code === 'unauthorized') clear();
+      throw error;
+    }
+  };
 
   const clearForPageHide = () => clear();
   globalThis.addEventListener?.('pagehide', clearForPageHide, { once: true });
-  return { login, fetchLatest, fetchKoreanLatest, clear, getToken, isAuthenticated: () => Boolean(getToken()) };
+  return { login, fetchLatest, fetchKoreanLatest, fetchFundamentals, clear, getToken, isAuthenticated: () => Boolean(getToken()) };
 }
 
 function scalarText(value, maxLength = 240) {
@@ -994,6 +1011,70 @@ function friendlyMessage(error) {
   return messages[error?.code] || '요청을 완료하지 못했습니다.';
 }
 
+function fundamentalErrorMessage(error) {
+  const messages = {
+    'quota-exceeded': 'OpenDART 요청 한도에 도달했습니다. 추가 조회를 중단했습니다.',
+    'credential-unavailable': 'OpenDART 인증키를 사용할 수 없습니다. Worker 비밀변수 설정을 확인하세요.',
+    'service-unavailable': 'OpenDART 점검 또는 서비스 중입니다. 잠시 후 다시 확인하세요.',
+    'upstream-unavailable': 'OpenDART 자료를 불러오지 못했습니다. 잠시 후 다시 시도하세요.',
+    network: '인증 Worker에 연결하지 못했습니다. 연결을 확인한 뒤 다시 시도하세요.',
+    'invalid-content': 'OpenDART 응답 형식이 올바르지 않아 표시하지 않았습니다.',
+    unauthorized: '세션이 만료되었습니다. 다시 로그인하세요.',
+    forbidden: '서버가 이 페이지의 출처 또는 요청을 거부했습니다.'
+  };
+  return messages[error?.code] || '기본정보 조회를 완료하지 못했습니다.';
+}
+
+function renderFundamentalOutput(documentRef, container, payload) {
+  container.replaceChildren();
+  const companyName = typeof payload.company?.name === 'string' ? payload.company.name.slice(0, 120) : '회사명 확인 불가';
+  const stockCode = typeof payload.company?.stockCode === 'string' && /^\d{6}$/.test(payload.company.stockCode)
+    ? payload.company.stockCode : '';
+  addTextElement(documentRef, container, 'h3', 'fundamental-company', stockCode ? `${companyName} · ${stockCode}` : companyName);
+  const period = isPlainObject(payload.period) ? payload.period : {};
+  const periodParts = [
+    typeof period.label === 'string' ? period.label : '',
+    typeof period.fsLabel === 'string' ? period.fsLabel : '',
+    typeof period.basis === 'string' ? period.basis : ''
+  ].filter(Boolean);
+  addTextElement(documentRef, container, 'p', 'fundamental-report-meta', periodParts.join(' · ') || '보고기간 및 재무제표 기준 확인 불가');
+
+  const metrics = documentRef.createElement('div');
+  metrics.className = 'fundamental-metrics';
+  const entries = Array.isArray(payload.metrics) ? payload.metrics.slice(0, 10) : [];
+  for (const item of entries) {
+    if (!isPlainObject(item)) continue;
+    const card = documentRef.createElement('article');
+    card.className = 'fundamental-metric';
+    addTextElement(documentRef, card, 'span', '', typeof item.label === 'string' ? item.label.slice(0, 80) : '재무 항목');
+    const amount = typeof item.current === 'string' && item.current.length <= 40
+      && (/^[-+]?[\d,]+(?:\.\d+)?$/.test(item.current) || /^\([\d,]+(?:\.\d+)?\)$/.test(item.current))
+      ? `${item.current}${typeof item.currency === 'string' && /^[A-Z]{3}$/.test(item.currency) ? ` ${item.currency}` : ''}`
+      : 'OpenDART 자료 없음';
+    addTextElement(documentRef, card, 'strong', '', amount);
+    if (typeof item.previous === 'string' && item.previous.length <= 40) {
+      const previous = `${item.previous}${typeof item.currency === 'string' && /^[A-Z]{3}$/.test(item.currency) ? ` ${item.currency}` : ''}`;
+      addTextElement(documentRef, card, 'small', 'fundamental-detail', `전기 비교: ${previous}`);
+    }
+    if (typeof item.account === 'string' && item.account.length <= 120) {
+      addTextElement(documentRef, card, 'small', 'fundamental-detail', `공시 계정: ${item.account}`);
+    }
+    metrics.appendChild(card);
+  }
+  container.appendChild(metrics);
+
+  const sourceURL = typeof payload.source?.url === 'string' ? payload.source.url : '';
+  try {
+    const parsedURL = new URL(sourceURL);
+    if (parsedURL.protocol === 'https:' && ['dart.fss.or.kr', 'opendart.fss.or.kr'].includes(parsedURL.hostname)) {
+      const link = addTextElement(documentRef, container, 'a', 'fundamental-source-link', 'OpenDART 공시 원문');
+      link.href = parsedURL.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    }
+  } catch { /* An invalid upstream source link is omitted. */ }
+}
+
 export function mountDashboard(documentRef = globalThis.document, client = createPrivateSignalsClient(), paperStorageOverride = null) {
   const $ = (id) => documentRef.getElementById(id);
   const pageTitle = $('page-title');
@@ -1056,7 +1137,12 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   const sessionControls = $('session-controls');
   const fundamentalForm = $('fundamental-form');
   const fundamentalQuery = $('fundamental-query');
+  const fundamentalYear = $('fundamental-year');
+  const fundamentalReport = $('fundamental-report');
   const fundamentalStatus = $('fundamental-status');
+  const fundamentalChoices = $('fundamental-choices');
+  const fundamentalResults = $('fundamental-results');
+  const fundamentalSubmitButton = $('fundamental-submit');
   const strategyControls = US_STRATEGIES.map(({ key }) => ({ key, input: $(`filter-${key}`), count: $(`count-${key}`) }));
   let requestSequence = 0;
   let activeController = null;
@@ -1072,6 +1158,20 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   let paperStorageError = '';
   let paperTradeDraft = null;
   let paperHistoryLimit = 50;
+  let fundamentalRequestSequence = 0;
+  let fundamentalRequestController = null;
+  let fundamentalPending = false;
+  if (fundamentalYear && fundamentalReport) {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    const defaultReport = month >= 11 ? '11014' : month >= 8 ? '11012' : month >= 5 ? '11013' : '11011';
+    fundamentalYear.max = String(year);
+    if (!fundamentalYear.value || Number(fundamentalYear.value) > year) {
+      fundamentalYear.value = String(month < 5 ? year - 1 : year);
+    }
+    if ([...fundamentalReport.options].some((option) => option.value === defaultReport)) fundamentalReport.value = defaultReport;
+  }
 
   const showMarket = (market) => {
     activeMarket = market === 'kr' ? 'kr' : 'us';
@@ -1342,9 +1442,6 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     krConditionalSellResults.replaceChildren();
     krConditionalSellResults.hidden = true;
     paperPanel.hidden = true;
-    if (fundamentalQuery) fundamentalQuery.value = '';
-    if (fundamentalStatus) setStatus(fundamentalStatus,
-      'Pages 조회 서버가 연결되지 않아 조회하지 않았고 입력값은 저장·전송하지 않습니다.', 'info');
     paperUSRecommendations.replaceChildren();
     paperKRRecommendations.replaceChildren();
     paperPositions.replaceChildren();
@@ -1356,6 +1453,18 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
       control.count.textContent = '—';
       control.count.dataset.state = 'neutral';
     }
+  };
+  const clearFundamentalView = () => {
+    fundamentalRequestSequence += 1;
+    if (fundamentalRequestController) fundamentalRequestController.abort();
+    fundamentalRequestController = null;
+    fundamentalPending = false;
+    if (fundamentalQuery) fundamentalQuery.value = '';
+    if (fundamentalChoices) { fundamentalChoices.replaceChildren(); fundamentalChoices.hidden = true; }
+    if (fundamentalResults) { fundamentalResults.replaceChildren(); fundamentalResults.hidden = true; }
+    if (fundamentalStatus) setStatus(fundamentalStatus,
+      'OpenDART 조회는 로그인 후 인증 Worker를 통해 진행하며 입력과 결과는 저장하지 않습니다.', 'info');
+    if (fundamentalSubmitButton) fundamentalSubmitButton.disabled = !client.isAuthenticated();
   };
 
   const resetFilters = () => {
@@ -1526,6 +1635,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     paperStore = null;
     paperStorageError = '';
     syncAuth();
+    clearFundamentalView();
     setStatus(status, '로그아웃했으며 표시된 스냅샷을 지웠습니다.', 'info');
   };
 
@@ -1541,6 +1651,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
       paperLedger = null;
       paperStore = null;
       paperStorageError = '';
+      clearFundamentalView();
       setStatus(status, '서버 세션이 만료되었습니다. 비공개 데이터를 불러오려면 다시 로그인하세요.', 'error');
     }
   };
@@ -1565,10 +1676,83 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   const onSelectUS = () => showMarket('us');
   const onSelectKR = () => showMarket('kr');
   const onPaperCancel = () => closePaperTradeDialog();
+  const requestFundamental = async (params) => {
+    if (!client.isAuthenticated()) {
+      setStatus(fundamentalStatus, '기본정보를 조회하려면 먼저 로그인하세요.', 'warning');
+      return;
+    }
+    fundamentalRequestSequence += 1;
+    const sequence = fundamentalRequestSequence;
+    if (fundamentalRequestController) fundamentalRequestController.abort();
+    fundamentalRequestController = new AbortController();
+    const controller = fundamentalRequestController;
+    fundamentalPending = true;
+    if (fundamentalSubmitButton) fundamentalSubmitButton.disabled = true;
+    fundamentalChoices?.replaceChildren();
+    if (fundamentalChoices) fundamentalChoices.hidden = true;
+    fundamentalResults?.replaceChildren();
+    if (fundamentalResults) fundamentalResults.hidden = true;
+    setStatus(fundamentalStatus, '인증 Worker를 통해 OpenDART에 조회 중입니다…', 'loading');
+    try {
+      const payload = await client.fetchFundamentals(params, { signal: controller.signal });
+      if (sequence !== fundamentalRequestSequence) return;
+      if (payload.state === 'choices') {
+        const candidates = Array.isArray(payload.candidates) ? payload.candidates.filter((candidate) =>
+          isPlainObject(candidate) && typeof candidate.name === 'string' && candidate.name.length <= 120
+          && typeof candidate.stockCode === 'string' && /^\d{6}$/.test(candidate.stockCode)
+          && typeof candidate.corpCode === 'string' && /^\d{8}$/.test(candidate.corpCode)).slice(0, 10) : [];
+        if (!candidates.length || !fundamentalChoices) throw safeError('invalid-content');
+        const list = documentRef.createElement('div');
+        list.className = 'fundamental-candidate-list';
+        for (const candidate of candidates) {
+          const button = addTextElement(documentRef, list, 'button', 'fundamental-candidate', `${candidate.name} · ${candidate.stockCode}`);
+          button.type = 'button';
+          button.addEventListener('click', () => requestFundamental({
+            corpCode: candidate.corpCode,
+            bsnsYear: String(fundamentalYear?.value || ''),
+            reprtCode: fundamentalReport?.value || ''
+          }));
+        }
+        fundamentalChoices.replaceChildren(list);
+        fundamentalChoices.hidden = false;
+        setStatus(fundamentalStatus, payload.moreMatches
+          ? '회사명이 여러 상장사와 일치합니다. 아래 목록에서 회사를 선택하세요. 더 많은 결과가 있으면 회사명을 더 구체적으로 입력하세요.'
+          : '회사명이 여러 상장사와 일치합니다. 아래에서 조회할 회사를 선택하세요.', 'info');
+      } else if (payload.state === 'not-found') {
+        setStatus(fundamentalStatus, 'OpenDART 회사코드 목록에서 한국 상장사를 찾지 못했습니다. 종목코드나 회사명을 확인하세요.', 'warning');
+      } else if (payload.state === 'no-data') {
+        const companyName = typeof payload.company?.name === 'string' ? ` · ${payload.company.name}` : '';
+        const period = typeof payload.period === 'string' ? ` (${payload.period})` : '';
+        setStatus(fundamentalStatus, `해당 보고기간의 재무자료가 없습니다${companyName}${period}. 보고연도나 보고서 종류를 바꿔 보세요.`, 'warning');
+      } else {
+        renderFundamentalOutput(documentRef, fundamentalResults, payload);
+        fundamentalResults.hidden = false;
+        const companyName = typeof payload.company?.name === 'string' ? payload.company.name : '회사';
+        const period = typeof payload.period?.label === 'string' ? payload.period.label : '선택한 보고기간';
+        setStatus(fundamentalStatus, `${companyName} · ${period} 재무정보를 OpenDART에서 불러왔습니다.`, 'success');
+      }
+    } catch (error) {
+      if (sequence !== fundamentalRequestSequence) return;
+      setStatus(fundamentalStatus, fundamentalErrorMessage(error), error?.code === 'quota-exceeded' ? 'warning' : 'error');
+    } finally {
+      if (sequence === fundamentalRequestSequence) {
+        fundamentalPending = false;
+        fundamentalRequestController = null;
+        if (fundamentalSubmitButton) fundamentalSubmitButton.disabled = false;
+      }
+    }
+  };
   const onFundamentalSubmit = (event) => {
     event.preventDefault();
-    setStatus(fundamentalStatus,
-      'Pages 조회 서버가 연결되지 않아 조회하지 않았고 입력값은 저장·전송하지 않습니다.', 'info');
+    if (fundamentalPending) return;
+    const query = fundamentalQuery?.value?.trim() || '';
+    const bsnsYear = String(fundamentalYear?.value || '');
+    const reprtCode = fundamentalReport?.value || '';
+    if (!query || !/^\d{4}$/.test(bsnsYear) || !['11011', '11013', '11012', '11014'].includes(reprtCode)) {
+      setStatus(fundamentalStatus, '종목코드 또는 회사명, 사업연도와 보고서 종류를 확인하세요.', 'warning');
+      return;
+    }
+    void requestFundamental({ query, bsnsYear, reprtCode });
   };
 
   form.addEventListener('submit', onSubmit);
@@ -1596,6 +1780,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     paperLedger = null;
     paperStore = null;
     paperStorageError = '';
+    clearFundamentalView();
   }, { once: true });
   showMarket(activeMarket);
   syncAuth();

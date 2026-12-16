@@ -28,7 +28,7 @@
 .fundamentals-panel { margin-top: 14px; scroll-margin-top: 84px; }
 .fundamental-status-box { margin: 12px 0; padding: 11px 13px; border: 1px solid #e0e7e1; border-radius: 12px; background: #f7faf7; color: var(--muted); font-size: .82rem; line-height: 1.45; }
 .fundamental-status-box[data-state="warning"] { border-color: #eadba9; background: var(--amber-soft); color: var(--amber); }
-.fundamental-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 9px; align-items: end; margin-top: 14px; }
+.fundamental-form { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(110px, .55fr) minmax(0, 1fr) auto; gap: 9px; align-items: end; margin-top: 14px; }
 .fundamental-field { min-width: 0; }
 .fundamental-field label { display: block; margin-bottom: 6px; font-size: .8rem; font-weight: 750; }
 .fundamental-form select, .fundamental-form input { width: 100%; min-height: 44px; padding: 0 11px; border: 1px solid #bdcbc1; border-radius: 11px; background: #fff; color: var(--ink); font: inherit; }
@@ -37,6 +37,13 @@
 .fundamental-metric { display: grid; gap: 6px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fbfdfb; }
 .fundamental-metric span { color: var(--muted); font-size: .75rem; }
 .fundamental-metric strong { color: #6b7770; font-size: .86rem; }
+.fundamental-choices, .fundamental-results { margin-top: 14px; }
+.fundamental-candidate-list { display: grid; gap: 7px; }
+.fundamental-candidate { min-height: 42px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); text-align: left; font: inherit; font-size: .83rem; font-weight: 750; }
+.fundamental-company { margin: 0; color: var(--ink); font-size: 1rem; }
+.fundamental-report-meta, .fundamental-detail { margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.45; }
+.fundamental-source-link { display: inline-block; margin-top: 10px; color: var(--green); font-size: .8rem; font-weight: 750; }
+.fundamental-unconnected { margin-top: 14px; }
 .fundamental-sources { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: .76rem; line-height: 1.5; }
 
 @media (max-width: 639px) {
