@@ -547,6 +547,16 @@ function marketLocalDate(market, now = new Date()) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+export function assessSignalFreshness(usSnapshot, krSnapshot, now = new Date()) {
+  const assess = (snapshot, market) => {
+    const result = assessMarketDataFreshness(snapshot?.as_of, market, now);
+    return { ...result, current: Boolean(snapshot) && result.current && snapshot.as_of <= marketLocalDate(market, now) };
+  };
+  const us = assess(usSnapshot, 'US');
+  const kr = assess(krSnapshot, 'KRX');
+  return { us, kr, signalsVisible: us.current && kr.current };
+}
+
 function displayOverlap(documentRef, snapshot, currency, isFresh, strategyFilters, clearFilters, overlapCount, overlapState, overlapResults, strategyControls) {
   overlapResults.replaceChildren();
   overlapResults.hidden = true;
@@ -555,7 +565,7 @@ function displayOverlap(documentRef, snapshot, currency, isFresh, strategyFilter
     overlapCount.dataset.state = 'warning';
     strategyFilters.disabled = true;
     clearFilters.disabled = true;
-    setStatus(overlapState, '미국 스냅샷이 오래되었거나 날짜가 유효하지 않아 시그널을 표시하지 않습니다.', 'error');
+    setStatus(overlapState, '한국 또는 미국 데이터가 오래되었거나 조회되지 않아 양쪽 시그널을 숨겼습니다.', 'error');
     return;
   }
 
@@ -601,7 +611,7 @@ function displayConditionalSales(documentRef, snapshot, currency, isFresh, heldT
   resultsElement.replaceChildren();
   resultsElement.hidden = true;
   if (!isFresh) {
-    setStatus(stateElement, '최신 미국 스냅샷을 불러온 뒤 확인할 수 있습니다.', 'warning');
+    setStatus(stateElement, '한국과 미국 스냅샷이 모두 최신일 때 확인할 수 있습니다.', 'warning');
     return;
   }
   const tickers = new Set(String(heldTickers?.value || '').toUpperCase().split(/[\s,;]+/).filter(Boolean));
@@ -632,7 +642,7 @@ function displayKoreanConditionalSales(documentRef, snapshot, isFresh, heldTicke
   resultsElement.replaceChildren();
   resultsElement.hidden = true;
   if (!isFresh) {
-    setStatus(stateElement, '한국 스냅샷이 최신일 때 확인할 수 있습니다.', 'warning');
+    setStatus(stateElement, '한국과 미국 스냅샷이 모두 최신일 때 확인할 수 있습니다.', 'warning');
     return;
   }
   const tickers = new Set(String(heldTickers?.value || '').toUpperCase().split(/[\s,;]+/).filter(Boolean));
@@ -650,7 +660,7 @@ function displayKoreanConditionalSales(documentRef, snapshot, isFresh, heldTicke
   resultsElement.hidden = false;
 }
 
-function displayKoreanSnapshot(documentRef, snapshot, isFresh, assessment, elements) {
+function displayKoreanSnapshot(documentRef, snapshot, isFresh, assessment, elements, signalsVisible) {
   const { freshness, asOf, sourceBasis, freshnessNote, signalCount, signalState, signalResults,
     heldTickers, conditionalSellState, conditionalSellResults } = elements;
   const futureDated = snapshot.as_of > marketLocalDate('KRX');
@@ -667,11 +677,11 @@ function displayKoreanSnapshot(documentRef, snapshot, isFresh, assessment, eleme
   signalResults.hidden = true;
   conditionalSellResults.replaceChildren();
   conditionalSellResults.hidden = true;
-  if (!isFresh) {
+  if (!signalsVisible) {
     signalCount.textContent = '표시 안 함';
     signalCount.dataset.state = 'warning';
-    setStatus(signalState, '오래되었거나 날짜가 맞지 않는 한국 시그널은 모두 숨겼습니다.', 'error');
-    setStatus(conditionalSellState, '최신 한국 스냅샷을 불러온 뒤 확인할 수 있습니다.', 'warning');
+    setStatus(signalState, '한국 또는 미국 데이터가 오래되었거나 조회되지 않아 양쪽 시그널을 숨겼습니다.', 'error');
+    setStatus(conditionalSellState, '한국과 미국 스냅샷이 모두 최신일 때 확인할 수 있습니다.', 'warning');
     return;
   }
   const candidates = snapshot.rows.filter((row) => row.action === 'BUY' || row.action === 'HOLD');
@@ -687,7 +697,7 @@ function displayKoreanSnapshot(documentRef, snapshot, isFresh, assessment, eleme
   } else {
     setStatus(signalState, '이 기준일에 표시할 매수 후보 또는 보유 조건 유지 종목이 없습니다.', 'info');
   }
-  displayKoreanConditionalSales(documentRef, snapshot, isFresh, heldTickers, conditionalSellState, conditionalSellResults);
+  displayKoreanConditionalSales(documentRef, snapshot, signalsVisible, heldTickers, conditionalSellState, conditionalSellResults);
 }
 
 const PAPER_STRATEGY_LABELS = Object.freeze({
@@ -824,6 +834,7 @@ export function renderPaperPortfolioSummary(documentRef, container, trades, quot
 export function collectPaperRecommendations(usSnapshot, usFresh, krSnapshot, krFresh) {
   const us = [];
   const kr = [];
+  if (!usFresh || !krFresh || !usSnapshot || !krSnapshot) return { us, kr };
   if (usFresh && usSnapshot) {
     for (const strategy of US_STRATEGIES) {
       const section = usSnapshot.strategies[strategy.key];
@@ -860,7 +871,7 @@ function renderPaperRecommendations(documentRef, container, market, items, canTr
   container.replaceChildren();
   addTextElement(documentRef, container, 'h4', 'paper-market-title', market === 'KR' ? '한국 · EMA/MOM' : '미국 · 5개 전략');
   if (unavailable) {
-    addTextElement(documentRef, container, 'p', 'empty-state', '최신 검증 스냅샷이 없어 이 시장의 진입 후보를 표시하지 않습니다.');
+    addTextElement(documentRef, container, 'p', 'empty-state', '한국과 미국 스냅샷이 모두 최신일 때 진입 후보를 표시합니다.');
     return;
   }
   if (!items.length) {
@@ -1161,6 +1172,8 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   let fundamentalRequestSequence = 0;
   let fundamentalRequestController = null;
   let fundamentalPending = false;
+  let freshnessTimer = null;
+  const signalsVisible = () => loadedFreshness && loadedKoreanFreshness;
   if (fundamentalYear && fundamentalReport) {
     const now = new Date();
     const year = now.getFullYear();
@@ -1220,7 +1233,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
           state: 'available', market: 'KR', price: row.close,
           previousClose: Number.isFinite(row.previousClose) && row.previousClose > 0 ? row.previousClose
             : Number.isFinite(row.previous_close) && row.previous_close > 0 ? row.previous_close : null,
-          action: row.action, date: row.date, timing: row.timing
+          action: signalsVisible() ? row.action : '', date: row.date, timing: signalsVisible() ? row.timing : ''
       };
     }
     if (!loadedSnapshot) return { state: 'unavailable', market: 'US' };
@@ -1244,9 +1257,9 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     return {
       state: 'available', market: 'US', price: matches[0].price,
       previousClose: new Set(matches.map(({ previousClose }) => previousClose)).size === 1 ? matches[0].previousClose : null,
-      action: preferred.strategy.key === position.strategyKey ? scalarText(preferred.row.action).toUpperCase() : '',
+      action: signalsVisible() && preferred.strategy.key === position.strategyKey ? scalarText(preferred.row.action).toUpperCase() : '',
       date: loadedSnapshot.as_of,
-      timing: preferred.strategy.key === position.strategyKey ? firstText(preferred.row, ['timing', 'next_step']) : ''
+      timing: signalsVisible() && preferred.strategy.key === position.strategyKey ? firstText(preferred.row, ['timing', 'next_step']) : ''
     };
   };
 
@@ -1264,8 +1277,8 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
       paperStateLabel.textContent = paperStorageError;
       paperStateLabel.dataset.state = 'error';
       paperPerformance.replaceChildren();
-      renderPaperRecommendations(documentRef, paperUSRecommendations, 'US', [], false, () => {}, !loadedFreshness);
-      renderPaperRecommendations(documentRef, paperKRRecommendations, 'KR', [], false, () => {}, !loadedKoreanFreshness);
+      renderPaperRecommendations(documentRef, paperUSRecommendations, 'US', [], false, () => {}, !signalsVisible());
+      renderPaperRecommendations(documentRef, paperKRRecommendations, 'KR', [], false, () => {}, !signalsVisible());
       renderPaperPositions(documentRef, paperPositions, emptyPaperState(), false, quoteForPosition, () => {});
       renderPaperHistory(documentRef, paperHistory, []);
       return;
@@ -1296,9 +1309,9 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
 
     const candidates = collectPaperRecommendations(loadedSnapshot, loadedFreshness, loadedKoreanSnapshot, loadedKoreanFreshness);
     renderPaperRecommendations(documentRef, paperUSRecommendations, 'US', candidates.us, canTrade,
-      (item) => openPaperTrade({ ...item, side: 'BUY', quantity: 1 }), !loadedFreshness);
+      (item) => openPaperTrade({ ...item, side: 'BUY', quantity: 1 }), !signalsVisible());
     renderPaperRecommendations(documentRef, paperKRRecommendations, 'KR', candidates.kr, canTrade,
-      (item) => openPaperTrade({ ...item, side: 'BUY', quantity: 1 }), !loadedKoreanFreshness);
+      (item) => openPaperTrade({ ...item, side: 'BUY', quantity: 1 }), !signalsVisible());
     renderPaperPositions(documentRef, paperPositions, paperLedger, canTrade, quoteForPosition,
       (item) => openPaperTrade({ ...item, side: 'SELL' }));
     renderPaperHistory(documentRef, paperHistory, paperLedger.trades, paperHistoryLimit, () => {
@@ -1401,6 +1414,8 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   };
 
   const clearRenderedData = () => {
+    if (freshnessTimer !== null) globalThis.clearTimeout(freshnessTimer);
+    freshnessTimer = null;
     loadedSnapshot = null;
     loadedKoreanSnapshot = null;
     loadedCurrency = '';
@@ -1471,6 +1486,53 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     for (const control of strategyControls) control.input.checked = false;
   };
 
+  const recheckLoadedFreshness = () => {
+    if (!client.isAuthenticated() || (!loadedSnapshot && !loadedKoreanSnapshot)) return;
+    const assessments = assessSignalFreshness(loadedSnapshot, loadedKoreanSnapshot);
+    const usExpired = loadedFreshness && !assessments.us.current;
+    const krExpired = loadedKoreanFreshness && !assessments.kr.current;
+    if (!usExpired && !krExpired) return;
+    if (usExpired) {
+      loadedFreshness = false;
+      freshness.textContent = '오래됨 — 시그널 표시 안 함';
+      freshness.dataset.state = 'warning';
+      freshnessNote.textContent = `최신 완료 세션 기준일(${assessments.us.expectedDate})이 바뀌어 신호를 숨겼습니다. 새로고침해 주세요.`;
+    }
+    if (krExpired) loadedKoreanFreshness = false;
+    if (loadedSnapshot) {
+      displayOverlap(documentRef, loadedSnapshot, loadedCurrency, false, strategyFilters, clearFiltersButton,
+        overlapCount, overlapState, overlapResults, strategyControls);
+      displayConditionalSales(documentRef, loadedSnapshot, loadedCurrency, false, heldTickers,
+        conditionalSellState, conditionalSellResults);
+      for (const control of strategyControls) {
+        control.count.textContent = '—';
+        control.count.dataset.state = 'neutral';
+      }
+    }
+    if (loadedKoreanSnapshot) displayKoreanSnapshot(documentRef, loadedKoreanSnapshot, loadedKoreanFreshness, assessments.kr, {
+      freshness: krFreshness, asOf: krAsOf, sourceBasis: krSourceBasis, freshnessNote: krFreshnessNote,
+      signalCount: krSignalCount, signalState: krSignalState, signalResults: krSignalResults,
+      heldTickers: krHeldTickers, conditionalSellState: krConditionalSellState,
+      conditionalSellResults: krConditionalSellResults
+    }, false);
+    closePaperTradeDialog();
+    renderPaperPanel();
+    setStatus(status, '데이터 기준일이 바뀌어 양 시장 신호를 숨겼습니다. 새로고침해 주세요.', 'warning');
+  };
+
+  const scheduleFreshnessCheck = () => {
+    if (freshnessTimer !== null) globalThis.clearTimeout(freshnessTimer);
+    const checkedAt = Date.now();
+    recheckLoadedFreshness();
+    if (!loadedFreshness && !loadedKoreanFreshness) { freshnessTimer = null; return; }
+    const nextMinute = checkedAt + 60_000 - checkedAt % 60_000 + 10;
+    freshnessTimer = globalThis.setTimeout(() => {
+      freshnessTimer = null;
+      scheduleFreshnessCheck();
+    }, Math.max(0, nextMinute - Date.now()));
+    freshnessTimer?.unref?.();
+  };
+
   const refresh = async () => {
     requestSequence += 1;
     const sequence = requestSequence;
@@ -1496,14 +1558,20 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
         return;
       }
 
+      const assessments = assessSignalFreshness(
+        usResult.status === 'fulfilled' ? usResult.value : null,
+        krResult.status === 'fulfilled' ? krResult.value : null
+      );
+      loadedFreshness = assessments.us.current;
+      loadedKoreanFreshness = assessments.kr.current;
       const statusParts = [];
       let hasError = false;
       let allFresh = true;
       if (usResult.status === 'fulfilled') {
         const snapshot = usResult.value;
-        const assessment = assessMarketDataFreshness(snapshot.as_of, 'US');
+        const assessment = assessments.us;
         const futureDated = snapshot.as_of > marketLocalDate('US');
-        const isFresh = assessment.current && !futureDated;
+        const isFresh = assessment.current;
         const currency = scalarText(snapshot.source.currency, 12) || 'USD';
         loadedSnapshot = snapshot;
         loadedCurrency = currency;
@@ -1518,9 +1586,9 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
             ? `스냅샷 날짜 ${snapshot.as_of}이(가) 미국 시장 날짜(${marketLocalDate('US')})보다 미래이므로 시그널을 표시하지 않습니다.`
             : `스냅샷 날짜 ${snapshot.as_of}이(가) 30분 지연된 최신 완료 세션 기준일(${assessment.expectedDate})과 일치하지 않아 시그널을 표시하지 않습니다.`;
         snapshotMeta.hidden = false;
-        displayOverlap(documentRef, snapshot, currency, isFresh, strategyFilters, clearFiltersButton,
+        displayOverlap(documentRef, snapshot, currency, signalsVisible(), strategyFilters, clearFiltersButton,
           overlapCount, overlapState, overlapResults, strategyControls);
-        displayConditionalSales(documentRef, snapshot, currency, isFresh, heldTickers,
+        displayConditionalSales(documentRef, snapshot, currency, signalsVisible(), heldTickers,
           conditionalSellState, conditionalSellResults);
         const missing = US_STRATEGIES.filter(({ key }) => snapshot.strategies[key].state !== 'available');
         const missingLabels = missing.map(({ label }) => label);
@@ -1537,8 +1605,8 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
 
       if (krResult.status === 'fulfilled') {
         const snapshot = krResult.value;
-        const assessment = assessMarketDataFreshness(snapshot.as_of, 'KRX');
-        const isFresh = assessment.current && snapshot.as_of <= marketLocalDate('KRX');
+        const assessment = assessments.kr;
+        const isFresh = assessment.current;
         loadedKoreanSnapshot = snapshot;
         loadedKoreanFreshness = isFresh;
         displayKoreanSnapshot(documentRef, snapshot, isFresh, assessment, {
@@ -1546,7 +1614,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
           signalCount: krSignalCount, signalState: krSignalState, signalResults: krSignalResults,
           heldTickers: krHeldTickers, conditionalSellState: krConditionalSellState,
           conditionalSellResults: krConditionalSellResults
-        });
+        }, signalsVisible());
         allFresh = allFresh && isFresh;
         statusParts.push(isFresh ? `한국 EMA/MOM ${snapshot.as_of} 최신` : '한국 데이터가 오래되어 신호를 숨겼습니다.');
       } else {
@@ -1560,8 +1628,10 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
         setStatus(krConditionalSellState, '한국 스냅샷을 불러온 뒤 확인할 수 있습니다.', 'warning');
         statusParts.push(`한국: ${friendlyMessage(krResult.reason)}`);
       }
+      if (!signalsVisible()) statusParts.push('양 시장 신호를 모두 숨겼습니다.');
       renderPaperPanel();
       setStatus(status, statusParts.join(' · '), hasError ? 'warning' : allFresh ? 'success' : 'error');
+      scheduleFreshnessCheck();
     } catch (error) {
       if (sequence !== requestSequence) return;
       clearRenderedData();
@@ -1658,7 +1728,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
 
   const onFilterChange = () => {
     if (!loadedSnapshot) return;
-    displayOverlap(documentRef, loadedSnapshot, loadedCurrency, loadedFreshness, strategyFilters,
+    displayOverlap(documentRef, loadedSnapshot, loadedCurrency, signalsVisible(), strategyFilters,
       clearFiltersButton, overlapCount, overlapState, overlapResults, strategyControls);
   };
   const onClearFilters = () => {
@@ -1667,11 +1737,11 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   };
   const onHeldTickersInput = () => {
     if (loadedSnapshot) displayConditionalSales(documentRef, loadedSnapshot, loadedCurrency,
-      loadedFreshness, heldTickers, conditionalSellState, conditionalSellResults);
+      signalsVisible(), heldTickers, conditionalSellState, conditionalSellResults);
   };
   const onKoreanHeldTickersInput = () => {
     if (loadedKoreanSnapshot) displayKoreanConditionalSales(documentRef, loadedKoreanSnapshot,
-      loadedKoreanFreshness, krHeldTickers, krConditionalSellState, krConditionalSellResults);
+      signalsVisible(), krHeldTickers, krConditionalSellState, krConditionalSellResults);
   };
   const onSelectUS = () => showMarket('us');
   const onSelectKR = () => showMarket('kr');
@@ -1768,6 +1838,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
   paperStartButton?.addEventListener('click', onPaperStart);
   paperTradeSubmit?.addEventListener('click', onPaperSubmit);
   paperTradeCancel?.addEventListener('click', onPaperCancel);
+  documentRef.addEventListener?.('visibilitychange', recheckLoadedFreshness);
   globalThis.addEventListener?.('private-signals-auth-change', onAuthChange);
   globalThis.addEventListener?.('pagehide', () => {
     requestSequence += 1;
@@ -1799,6 +1870,7 @@ export function mountDashboard(documentRef = globalThis.document, client = creat
     paperStartButton?.removeEventListener('click', onPaperStart);
     paperTradeSubmit?.removeEventListener('click', onPaperSubmit);
     paperTradeCancel?.removeEventListener('click', onPaperCancel);
+    documentRef.removeEventListener?.('visibilitychange', recheckLoadedFreshness);
   } };
 }
 
