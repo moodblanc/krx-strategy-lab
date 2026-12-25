@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T13:17:53+00:00",
+  "generated_at": "2026-12-25T13:09:25+00:00",
   "source": "U.S. House Clerk public financial disclosure index and PTR PDFs",
   "source_url": "https://disclosures-clerk.house.gov/FinancialDisclosure",
   "coverage": {
@@ -8,13 +8,28 @@
     "scope": "House PTR reports filed in the recent lookback window, capped by the configured report limit",
     "complete_for_all_members": false,
     "real_time": false,
-    "last_index_checked_at": "2026-12-24T13:17:53+00:00",
-    "latest_filing_date": "2026-12-22",
+    "last_index_checked_at": "2026-12-25T13:09:25+00:00",
+    "latest_filing_date": "2026-12-23",
     "reports_scanned": 20,
     "report_limit": 20,
     "lookback_days": 60
   },
   "house_ptrs": [
+    {
+      "doc_id": "20038106",
+      "member": "Hon. Dwight Evans",
+      "district": "PA03",
+      "owner": "self",
+      "asset": "NVIDIA Corporation - Common Stock",
+      "ticker": "NVDA",
+      "transaction": "sale",
+      "trade_date": "2026-12-11",
+      "filed_date": "2026-12-23",
+      "amount_range": "$1,001 - $15,000",
+      "days_to_disclose": 12,
+      "parse_review": "automatic_unverified",
+      "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20038106.pdf"
+    },
     {
       "doc_id": "20035402",
       "member": "Hon. Lucia Kay Ms McBath",
@@ -48584,21 +48599,6 @@
       "days_to_disclose": 43,
       "parse_review": "automatic_unverified",
       "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20038026.pdf"
-    },
-    {
-      "doc_id": "20038041",
-      "member": "Hon. Rudy C. Yakym III",
-      "district": "IN02",
-      "owner": "self",
-      "asset": "Treasury Bill (17-Week, Matures 3/30/2027)",
-      "ticker": null,
-      "transaction": "purchase",
-      "trade_date": "2026-12-14",
-      "filed_date": "2026-12-14",
-      "amount_range": "$15,001 - $50,000",
-      "days_to_disclose": 0,
-      "parse_review": "automatic_unverified",
-      "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20038041.pdf"
     }
   ],
   "fund_13f": {
