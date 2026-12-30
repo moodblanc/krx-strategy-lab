@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-29T13:17:45+00:00",
+  "generated_at": "2026-12-30T13:15:09+00:00",
   "source": "U.S. House Clerk public financial disclosure index and PTR PDFs",
   "source_url": "https://disclosures-clerk.house.gov/FinancialDisclosure",
   "coverage": {
@@ -8,13 +8,58 @@
     "scope": "House PTR reports filed in the recent lookback window, capped by the configured report limit",
     "complete_for_all_members": false,
     "real_time": false,
-    "last_index_checked_at": "2026-12-29T13:17:45+00:00",
-    "latest_filing_date": "2026-12-23",
+    "last_index_checked_at": "2026-12-30T13:15:09+00:00",
+    "latest_filing_date": "2026-12-28",
     "reports_scanned": 20,
     "report_limit": 20,
     "lookback_days": 60
   },
   "house_ptrs": [
+    {
+      "doc_id": "20038113",
+      "member": "Hon. David J. Taylor",
+      "district": "OH02",
+      "owner": "self",
+      "asset": "Marathon Petroleum Corporation Common Stock",
+      "ticker": "MPC",
+      "transaction": "purchase",
+      "trade_date": "2026-12-21",
+      "filed_date": "2026-12-28",
+      "amount_range": "$1,001 - $15,000",
+      "days_to_disclose": 7,
+      "parse_review": "automatic_unverified",
+      "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20038113.pdf"
+    },
+    {
+      "doc_id": "20038077",
+      "member": "Hon. Suzan K. DelBene",
+      "district": "WA01",
+      "owner": "joint",
+      "asset": "Black Belt Energy Gas Dist Ala Gas 5.00% Due Oct 1, 2033",
+      "ticker": null,
+      "transaction": "sale",
+      "trade_date": "2026-12-14",
+      "filed_date": "2026-12-28",
+      "amount_range": "$250,001 - $500,000",
+      "days_to_disclose": 14,
+      "parse_review": "automatic_unverified",
+      "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20038077.pdf"
+    },
+    {
+      "doc_id": "20038077",
+      "member": "Hon. Suzan K. DelBene",
+      "district": "WA01",
+      "owner": "joint",
+      "asset": "Texas Mun Gas Acquisition & Supply 5.00% 01/01/2055 Gas Supply REV BDS Ser. 2024",
+      "ticker": null,
+      "transaction": "purchase",
+      "trade_date": "2026-12-14",
+      "filed_date": "2026-12-28",
+      "amount_range": "$250,001 - $500,000",
+      "days_to_disclose": 14,
+      "parse_review": "automatic_unverified",
+      "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20038077.pdf"
+    },
     {
       "doc_id": "20038106",
       "member": "Hon. Dwight Evans",
